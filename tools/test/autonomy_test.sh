@@ -8,7 +8,8 @@ ONLY="${1:-}"   # optional: run only the checks whose name contains this
 ROBOT="${ROBOT:-wisco}"   # robot profile: wisco (stereo camera, build_wisco/ envs) | g1 | g1_arms_free
 SENSORS="${SENSORS:-}" # override the profile's sensors (e.g. SENSORS=stereo for the G1)
 PERCEPTION="${PERCEPTION:-stub}"   # graded checks default to the stub (repeatable); PERCEPTION=server for the real one
-export HSIM_BUILD_DIR=$(python3 -c "import yaml; print(yaml.safe_load(open('/hsim/ros2_ws/src/hsim_bringup/config/robots/$ROBOT.yaml'))['env_build_dir'])")
+HSIM_BUILD_DIR=$(python3 -c "import yaml; print(yaml.safe_load(open('/hsim/ros2_ws/src/hsim_bringup/config/robots/$ROBOT.yaml'))['env_build_dir'])")
+export HSIM_BUILD_DIR
 # SLAM checks follow the robot's sensors. A lidar robot (G1) sees all around from the start: slam_toolbox, goal sent
 # directly. A stereo robot (Wisco V1, forward-only ZED X) uses RTAB-Map visual SLAM and first looks around, as in the
 # real flow ("look_around, navigate_to: ..."): Nav2 does not plan into unexplored space in SLAM mode.
@@ -26,7 +27,7 @@ run() {   # run <name> <launch args> -- <check command>
   local name="$1"; shift; [[ -n "$ONLY" && "$name" != *"$ONLY"* ]] && return 0; local args=(); while [[ "$1" != "--" ]]; do args+=("$1"); shift; done; shift
   setsid ros2 launch hsim_bringup autonomy.launch.py viewer:=false robot:=$ROBOT ${SENSORS:+sensors:=$SENSORS} perception:=$PERCEPTION "${args[@]}" > "/tmp/auto_${name}.log" 2>&1 &
   local L=$!; sleep 20
-  local out; out=$(timeout 300 "$@" 2>&1 | tail -1); local rc=$?
+  local out; out=$(timeout 300 "$@" 2>&1 | tail -1)
   kill -TERM -- -"$L" 2>/dev/null; sleep 3; kill -KILL -- -"$L" 2>/dev/null; wait "$L" 2>/dev/null
   local falls; falls=$(grep -c "robot fell" "/tmp/auto_${name}.log")
   # the verdict is the last "-> X" in the line (or a bare PASS / plan SUCCESS for checks without one)
