@@ -39,7 +39,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..control.motion import Trace, hold_and_average, move_to, stream
-from .common import DEG, StageContext, StageResult, poses_clear_of_keep_out, random_poses, safe_home
+from .common import DEG, StageContext, StageResult, poses_clear_of_keep_out, safe_home
 
 RESIDUAL_FRACTION = 0.05
 LOADED_NM = 0.5       # peak gravity above which a joint must beat the URDF (J1-J4 on arm01)

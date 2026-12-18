@@ -9,7 +9,7 @@ import numpy as np
 
 from .common import DEG, StageContext, safe_home
 from .limits import find_stop, path_gravity
-from ..config import CalibrationStore, empty_calibration, load_arm, resolve
+from ..config import CalibrationStore, empty_calibration, load_arm
 from ..control.motion import move_to
 from ..units import Units
 

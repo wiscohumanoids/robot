@@ -19,14 +19,14 @@ from __future__ import annotations
 
 import collections
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 import numpy as np
 import pinocchio as pin
 
 from ..config import ArmConfig
-from ..control.law import ControlLaw, WATCHDOG_S
+from ..control.law import ControlLaw
 from ..hw.client import ArmClient, Command, JointState, Payload, with_procedure_clamp
 from ..model.robot import ArmModel
 from ..units import Units
