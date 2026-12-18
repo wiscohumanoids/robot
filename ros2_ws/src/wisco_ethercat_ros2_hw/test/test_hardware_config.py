@@ -309,7 +309,7 @@ def test_relative_launch_prepares_hold_only_without_measured_limits(tmp_path, mo
     context.launch_configurations.update({
         'description': os.path.join(ARM01, 'urdf', 'arm01.ros2_control.xacro'), 'joints_file': str(joints),
         'models_file': MODELS, 'calibration_file': calibration, 'control_mode': '',
-        'use_mock_hardware': 'false', 'enable_motion': 'true', 'demo': 'false',
+        'use_mock_hardware': 'false', 'enable_motion': 'true', 'demo': 'false', 'mit': 'false',
         'update_rate': '100', 'joint_state_rate': '50', 'command_timeout': '0.05',
     })
     actions = module._setup(context)
