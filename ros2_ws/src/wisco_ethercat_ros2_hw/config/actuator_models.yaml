@@ -98,6 +98,29 @@ models:
     damping_nm_s_per_rad: 1.0
     k_stiction: 1.50
 
+  x8_150:                             # RMD-X8-P20-150-E: Wisco V1 hip pitch, hip roll, knee
+    # Datasheet (robots/wisco_v1/model/robot_numbers.yaml, motor_datasheets/): rated 43 Nm,
+    # peak 120 Nm, stall 150 Nm, Kt 2.97 Nm/Arms, 127 rpm rated. rated_current_a is derived
+    # (43 / 2.97): read 0x6075 at bring-up and correct it (verify). Encoder: assumed the
+    # same 17-bit output encoder as the other V4 units (verify).
+    gear_ratio: 19.612
+    counts_per_rev: 131072            # verify
+    encoder_side: output              # verify
+    rated_current_a: 14.48            # derived, verify against 0x6075
+    kt_output_nm_per_a: 2.97
+    rated_torque_nm: 43.0
+    effort_nm_per_permille: 0.043     # 2.97 x 14.48 / 1000
+    peak_effort_nm: 120.0
+    max_velocity_rad_s: 13.3          # rated 127 rpm
+    no_load_velocity_rad_s: 16.5      # 158 rpm
+    backdrive_torque_nm: 0.34
+    backlash_arcmin: 15
+    bringup_velocity_limit_rad_s: 1.0
+    bringup_effort_limit_nm: 20.0
+    max_torque_permille: 500          # 21.5 Nm: leg bring-up cap
+    damping_nm_s_per_rad: 2.0
+    k_stiction: 0.34
+
   x8_120:
     counts_per_rev: 131072
     effort_nm_per_permille: 0.045     # verify

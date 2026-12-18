@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "ethercat_driver/ethercat_bus_manager.hpp"
+#include "ethercat_driver/bus_loss_latch.hpp"
 
 #include <algorithm>
 #include <ctime>
@@ -310,6 +311,8 @@ bool EthercatBusManager::activateBus()
   bus_was_complete_ = false;
   incomplete_cycles_ = 0;
   bus_lost_ = false;
+  // a fresh activation after a loss (wisco): every line is being brought up again
+  BusLossLatch::instance().clear();
 
   // setup master
   if (!setupMaster()) {
@@ -393,6 +396,19 @@ EthercatCycleResult EthercatBusManager::read()
   }
   if (activated_) {
     master_->readData();
+    // another master of this process lost its bus (wisco, several EtherCAT lines): stop this one too
+    if (!bus_lost_ && BusLossLatch::instance().lost() &&
+      BusLossLatch::instance().lost_master() != static_cast<int>(bus_config_.master_id))
+    {
+      RCLCPP_FATAL(
+        rclcpp::get_logger("EthercatBusManager"),
+        "EtherCAT master %u: master %d lost its bus. Stopping this master's hardware too.",
+        bus_config_.master_id, BusLossLatch::instance().lost_master());
+      bus_lost_ = true;
+    }
+    if (bus_lost_) {
+      return EthercatCycleResult::kError;
+    }
     if (master_->domainComplete()) {
       bus_was_complete_ = true;
       incomplete_cycles_ = 0;
@@ -403,6 +419,7 @@ EthercatCycleResult EthercatBusManager::read()
           "EtherCAT bus lost: working counter incomplete for %d cycles (slaves offline). "
           "Stopping the hardware; drive data is no longer live.", incomplete_cycles_);
         bus_lost_ = true;
+        BusLossLatch::instance().latch(bus_config_.master_id);
       }
       return EthercatCycleResult::kError;
     }

@@ -24,6 +24,9 @@
   <xacro:property name="hw" value="${xacro.load_yaml(hardware_manifest) if hardware_manifest else dict()}"/>
   <xacro:property name="hw_joints" value="${hw.get('ethercat', [])}"/>
   <xacro:property name="hw_names" value="${[j['name'] for j in hw_joints]}"/>
+  <!-- One IgH master per EtherCAT line. A single-line robot keeps the block name EtherCATSystem;
+       with several lines each gets EtherCATSystem_m<id> and its own master_id. -->
+  <xacro:property name="hw_masters" value="${hw.get('masters', [0])}"/>
   <xacro:property name="use_mock_hardware" value="${bool(hw.get('use_mock_hardware', False))}"/>
   <xacro:property name="command_interface" value="${hw.get('command_interface', 'velocity')}"/>
   <!-- arm mode exports several per joint (position, effort, torque_offset, mode_of_operation, max_torque) -->
@@ -51,9 +54,9 @@
        manifest, so the joint-to-drive mapping is whatever config/joints.yaml
        says, in any model order. Only the command interface for the selected
        control mode is exported, so a controller cannot claim the other one. -->
-  <xacro:macro name="ethercat_joints" params="idx">
-    <xacro:if value="${idx &lt; len(hw_joints)}">
-      <xacro:property name="j" value="${hw_joints[idx]}"/>
+  <xacro:macro name="ethercat_joints" params="joints idx">
+    <xacro:if value="${idx &lt; len(joints)}">
+      <xacro:property name="j" value="${joints[idx]}"/>
       <joint name="${j['name']}">
         <xacro:command_interfaces names="${j.get('command_interfaces', command_interfaces)}"/>
         <state_interface name="position"/>
@@ -70,7 +73,7 @@
           <param name="slave_config">${j['slave_config']}</param>
         </ec_module>
       </joint>
-      <xacro:ethercat_joints idx="${idx + 1}"/>
+      <xacro:ethercat_joints joints="${joints}" idx="${idx + 1}"/>
     </xacro:if>
   </xacro:macro>
 
@@ -78,15 +81,15 @@
        scripts without drives. In velocity mode calculate_dynamics integrates
        commands into position; in effort mode (which it does not support) the
        commanded torque is echoed into the effort state and joints stay put. -->
-  <xacro:macro name="mock_hardware_joints" params="idx">
-    <xacro:if value="${idx &lt; len(hw_joints)}">
-      <joint name="${hw_joints[idx]['name']}">
-        <xacro:command_interfaces names="${hw_joints[idx].get('command_interfaces', command_interfaces)}"/>
+  <xacro:macro name="mock_hardware_joints" params="joints idx">
+    <xacro:if value="${idx &lt; len(joints)}">
+      <joint name="${joints[idx]['name']}">
+        <xacro:command_interfaces names="${joints[idx].get('command_interfaces', command_interfaces)}"/>
         <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
         <state_interface name="velocity"/>
         <state_interface name="effort"/>
       </joint>
-      <xacro:mock_hardware_joints idx="${idx + 1}"/>
+      <xacro:mock_hardware_joints joints="${joints}" idx="${idx + 1}"/>
     </xacro:if>
   </xacro:macro>
 
@@ -103,29 +106,39 @@
     </xacro:if>
   </xacro:macro>
 
+  <!-- one hardware block per master, real or mock -->
+  <xacro:macro name="ethercat_systems" params="masters">
+    <xacro:if value="${len(masters) &gt; 0}">
+      <xacro:property name="m" value="${masters[0]}"/>
+      <xacro:property name="m_joints" value="${[j for j in hw_joints if int(j.get('master', 0)) == int(m)]}"/>
+      <xacro:property name="system_name" value="${'EtherCATSystem' if len(hw_masters) == 1 else 'EtherCATSystem_m%d' % int(m)}"/>
+      <xacro:if value="${len(m_joints) &gt; 0 and not use_mock_hardware}">
+        <ros2_control name="${system_name}" type="system">
+          <hardware>
+            <plugin>ethercat_driver/EthercatDriver</plugin>
+            <param name="master_id">${int(m)}</param>
+            <!-- Must equal controller_manager update_rate; the launch file sets both. -->
+            <param name="control_frequency">${control_frequency}</param>
+          </hardware>
+          <xacro:ethercat_joints joints="${m_joints}" idx="0"/>
+        </ros2_control>
+      </xacro:if>
+      <xacro:if value="${len(m_joints) &gt; 0 and use_mock_hardware}">
+        <ros2_control name="${system_name}" type="system">
+          <hardware>
+            <plugin>mock_components/GenericSystem</plugin>
+            <param name="calculate_dynamics">${'true' if command_interface == 'velocity' else 'false'}</param>
+          </hardware>
+          <xacro:mock_hardware_joints joints="${m_joints}" idx="0"/>
+        </ros2_control>
+      </xacro:if>
+      <xacro:ethercat_systems masters="${masters[1:]}"/>
+    </xacro:if>
+  </xacro:macro>
+
   <xacro:macro name="ros2_control_systems" params="state_only_names">
     <!-- ==================== ROS2_CONTROL ==================== -->
-    <xacro:if value="${len(hw_joints) &gt; 0 and not use_mock_hardware}">
-      <ros2_control name="EtherCATSystem" type="system">
-        <hardware>
-          <plugin>ethercat_driver/EthercatDriver</plugin>
-          <param name="master_id">0</param>
-          <!-- Must equal controller_manager update_rate; the launch file sets both. -->
-          <param name="control_frequency">${control_frequency}</param>
-        </hardware>
-        <xacro:ethercat_joints idx="0"/>
-      </ros2_control>
-    </xacro:if>
-
-    <xacro:if value="${len(hw_joints) &gt; 0 and use_mock_hardware}">
-      <ros2_control name="EtherCATSystem" type="system">
-        <hardware>
-          <plugin>mock_components/GenericSystem</plugin>
-          <param name="calculate_dynamics">${'true' if command_interface == 'velocity' else 'false'}</param>
-        </hardware>
-        <xacro:mock_hardware_joints idx="0"/>
-      </ros2_control>
-    </xacro:if>
+    <xacro:ethercat_systems masters="${hw_masters}"/>
 
     <xacro:if value="${len(state_only_names) &gt; 0}">
       <ros2_control name="MockSystem" type="system">

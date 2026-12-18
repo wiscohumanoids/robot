@@ -202,6 +202,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_mock_slave test/test_mock_slave.cpp)
   target_link_libraries(test_mock_slave wisco_mock_ethercat)
 
+  # two EtherCAT lines (Wisco V1's legs): losing either bus stops both
+  ament_add_gtest(test_multi_master_bus test/test_multi_master_bus.cpp)
+  target_link_libraries(test_multi_master_bus wisco_ethercat_ros2_hw_mock_drives)
+
   ament_add_gtest(test_arm_controller_mock test/test_arm_controller_mock.cpp TIMEOUT 300)
   target_link_libraries(test_arm_controller_mock
     wisco_mock_ethercat wisco_ethercat_ros2_hw_arm_controller wisco_ethercat_ros2_hw_controllers)
@@ -219,6 +223,12 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} TIMEOUT 900)
 
   ament_add_pytest_test(test_hardware_config test/test_hardware_config.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_legs_config test/test_legs_config.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_leg_rom test/test_leg_rom.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 

@@ -99,7 +99,10 @@ def _setup(context):
                                ('Run arm autocal from the supported resting pose.' if relative and
                                 (calibration.get('commissioning') or {}).get('method') == 'passive_relative_reference'
                                 else 'Record a new reference or repeat commissioning with the launch stopped.'))
-    if config.control_mode == 'arm':
+    # gate_motion (legs.launch.py): enable_motion also gates non-arm modes. Without it the drives are
+    # never switched on (no automatic CiA402 transitions) and no command controller is spawned.
+    gate_motion = _truthy(arg('gate_motion'))
+    if config.control_mode == 'arm' or gate_motion:
         config.auto_state_transitions = enable_motion
     out_dir = tempfile.mkdtemp(prefix='wisco_hw_')
     manifest = config.write(out_dir, use_mock_hardware=use_mock, control_frequency=update_rate)
@@ -122,13 +125,17 @@ def _setup(context):
     actions = [
         RegisterEventHandler(OnShutdown(on_shutdown=[
             OpaqueFunction(function=lambda _ctx: shutil.rmtree(out_dir, True) or [])])),
-        LogInfo(msg='[%s] %s mode, %d drive(s) on %s, %d state-only joint(s); configs in %s' % (
+        LogInfo(msg='[%s] %s mode, %d drive(s) on %s%s, %d state-only joint(s); configs in %s' % (
             PACKAGE, config.control_mode + (' (Mode T: MIT)' if config.arm_mit else ''), len(config.joints),
-            'MOCK hardware' if use_mock else 'EtherCAT', len(config.mock_joints), out_dir)),
+            'MOCK hardware' if use_mock else 'EtherCAT',
+            '' if len(config.masters) == 1 else ' (masters %s)' % config.masters,
+            len(config.mock_joints), out_dir)),
     ]
+    multi = len(config.masters) > 1
     for joint in config.joints:
-        actions.append(LogInfo(msg='[%s]   bus %d -> %s (%s, direction %+d)' % (
-            PACKAGE, joint.bus_position, joint.name, joint.model_name, joint.direction)))
+        actions.append(LogInfo(msg='[%s]   %sbus %d -> %s (%s, direction %+d)' % (
+            PACKAGE, 'master %d ' % joint.master if multi else '', joint.bus_position, joint.name,
+            joint.model_name, joint.direction)))
     for warning in config.warnings():
         actions.append(LogInfo(msg='[%s] WARNING: %s' % (PACKAGE, warning)))
 
@@ -155,6 +162,10 @@ def _setup(context):
 
     if not config.joints:
         actions.append(LogInfo(msg='[%s] joint table is empty: no command controller' % PACKAGE))
+        return actions
+    if gate_motion and not enable_motion:
+        actions.append(LogInfo(msg='[%s] enable_motion:=false: drives stay disabled, feedback only, '
+                                   'no command controller' % PACKAGE))
         return actions
 
     controller = config.controller_name()
@@ -221,6 +232,8 @@ def generate_launch_description():
                               description='Run the drives on mock_components instead of EtherCAT'),
         DeclareLaunchArgument('enable_motion', default_value='false',
                               description='Explicitly enable motors after passive commissioning'),
+        DeclareLaunchArgument('gate_motion', default_value='false',
+                              description='enable_motion also gates non-arm control modes (legs)'),
         DeclareLaunchArgument('demo', default_value='false',
                               description='Also start the demo command script for the mode'),
     ]

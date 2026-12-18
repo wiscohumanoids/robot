@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Write the legs' joint table and motor-level URDF from the robot model.
+
+    python3 robots/wisco_v1/tools/make_leg_table.py           # (re)write config/legs.yaml, urdf/legs.urdf
+    python3 robots/wisco_v1/tools/make_leg_table.py --check   # fail if either file is stale
+
+Inputs: robot.urdf (joint limits), model/robot_numbers.yaml (motor per joint), linkage.json (ankle rods).
+
+The hardware layer drives MOTORS, so the description it loads has one revolute joint per motor (as the ethercat_sim
+backend does): single-motor joints keep their URDF name and limits; each ankle becomes <side>_ankle_motor_a / _b with
+the crank-angle range the linkage needs to cover the URDF ankle box, plus MOTOR_MARGIN. Pitch/roll come back through
+linkage.py (the ROM tool) or ParallelLinkageController.
+
+Each leg is its own EtherCAT line: master 0 = left, master 1 = right. The drive order on a line is assumed
+(BRINGUP.md, open items) until `ethercat slaves -m N` confirms it.
+"""
+import argparse
+import math
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import yaml
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+from linkage import Mechanism  # noqa: E402
+
+SIDES = {'left': 0, 'right': 1}                       # side -> IgH master
+SINGLE = ['hip_pitch', 'hip_roll', 'hip_yaw', 'knee']  # in assumed bus order, then the two ankle motors
+MODEL_KEYS = {'X8-150': 'x8_150', 'X6-60': 'x6_60', 'X4-36': 'x4_36', 'X4-10': 'x4_10'}
+ANKLE_MODEL = 'x4_36'                                  # linkage_2x_X4-36
+MOTOR_MARGIN = math.radians(5.0)
+# Design ranges from the Legs V2 assembly (user, 2026-12-18), deg [lower, upper] in URDF sign convention.
+# Ankle pitch: 45 up / 35 down; the URDF's lower end (-31.3 deg) is the linkage reach (BRINGUP.md).
+DESIGN_RANGE_DEG = {
+    'hip_pitch': [-160.0, 160.0],
+    'hip_roll': [-35.0, 160.0],
+    'hip_yaw': [-158.0, 158.0],
+    'knee': [-5.0, 160.0],
+    'ankle_pitch': [-35.0, 45.0],
+    'ankle_roll': [-15.0, 15.0],
+}
+
+
+def urdf_limits(path):
+    out = {}
+    for j in ET.parse(path).getroot().findall('joint'):
+        lim = j.find('limit')
+        if j.get('type') == 'revolute' and lim is not None:
+            out[j.get('name')] = (float(lim.get('lower')), float(lim.get('upper')),
+                                  float(lim.get('effort', 0)), float(lim.get('velocity', 0)))
+    return out
+
+
+def motor_model(numbers, joint):
+    for motor, joints in numbers['joint_to_motor'].items():
+        if isinstance(joints, list) and joint in joints and motor in MODEL_KEYS:
+            return MODEL_KEYS[motor]
+    raise KeyError('no single motor for %s in robot_numbers.yaml joint_to_motor' % joint)
+
+
+def ankle_motor_ranges(mech, pitch, roll, n=25):
+    """Crank-angle range of each ankle motor over the URDF (pitch, roll) box."""
+    th = np.array([mech.motor_angles((p, r)) for p in np.linspace(*pitch, n) for r in np.linspace(*roll, n)])
+    return [(float(lo) - MOTOR_MARGIN, float(hi) + MOTOR_MARGIN) for lo, hi in zip(th.min(0), th.max(0))]
+
+
+def build():
+    limits = urdf_limits(os.path.join(HERE, 'robot.urdf'))
+    with open(os.path.join(HERE, 'model', 'robot_numbers.yaml')) as f:
+        numbers = yaml.safe_load(f)
+    rows, motors, design = [], [], {}
+    for side, master in SIDES.items():
+        for pos, short in enumerate(SINGLE):
+            name = '%s_%s' % (side, short)
+            lo, hi, eff, vel = limits[name]
+            rows.append({'name': name, 'master': master, 'bus_position': pos,
+                         'model': motor_model(numbers, name), 'direction': 1, 'serial': None})
+            motors.append((name, lo, hi, eff, vel))
+            design[name] = DESIGN_RANGE_DEG[short]
+        mech = Mechanism('%s_ankle' % side)
+        pj, rj = mech.joints
+        ranges = ankle_motor_ranges(mech, limits[pj][:2], limits[rj][:2])
+        for k, (suffix, (lo, hi)) in enumerate(zip('ab', ranges)):
+            name = '%s_ankle_motor_%s' % (side, suffix)
+            rows.append({'name': name, 'master': master, 'bus_position': len(SINGLE) + k,
+                         'model': ANKLE_MODEL, 'direction': 1, 'serial': None})
+            motors.append((name, lo, hi, 36.0, 10.0))
+        design[pj] = DESIGN_RANGE_DEG['ankle_pitch']
+        design[rj] = DESIGN_RANGE_DEG['ankle_roll']
+    table = {
+        'robot': 'wisco_v1_legs',
+        'urdf': '../urdf/legs.urdf',
+        # one IgH master per leg line; the NIC is chosen in /etc/ethercat.conf (MASTER<n>_DEVICE)
+        'buses': {0: {'line': 'left_leg', 'cycle_us': 1000, 'dc_sync': True},
+                  1: {'line': 'right_leg', 'cycle_us': 1000, 'dc_sync': True}},
+        'control_mode': 'mit',
+        'mit_max_kp': 40.0,
+        'mit_max_kd': 3.0,
+        'joints': rows,
+        # two-motor mechanisms: motors -> joints through linkage.json (the ROM tool reports pitch/roll)
+        'mechanisms': {'%s_ankle' % s: {'motors': ['%s_ankle_motor_a' % s, '%s_ankle_motor_b' % s],
+                                        'joints': Mechanism('%s_ankle' % s).joints,
+                                        'motor_directions': [1, 1]} for s in SIDES},
+        'joint_limits_rad': {n: list(limits[n][:2]) for n in design},
+        'design_range_deg': design,
+    }
+    return table, motors
+
+
+HEADER = """# Wisco V1 legs: joint table for the two leg EtherCAT lines (one IgH master each).
+# GENERATED by robots/wisco_v1/tools/make_leg_table.py from robot.urdf, model/robot_numbers.yaml and
+# linkage.json: edit the generator, not this file (CI checks it with --check). Re-stamp joint_config_hash in any
+# calibration file after changing it.
+#
+# Rows are MOTORS: master 0 = left leg line, 1 = right leg line; bus_position counts from 0 on each line.
+# Drive order and directions are assumptions until Phase 2 of BRINGUP.md confirms them.
+# joint_limits_rad: the URDF limits of the leg joints (ankles in joint space); design_range_deg: the Legs V2 design
+# ranges. The ROM tool reports measured ranges against both and the soft limits.
+"""
+
+
+def urdf_text(motors):
+    lines = ['<?xml version="1.0"?>',
+             '<!-- GENERATED by robots/wisco_v1/tools/make_leg_table.py: one revolute joint per leg MOTOR (ankles as',
+             '     their two crank motors, ranges from linkage.json over the URDF ankle box). Kinematics are not',
+             '     modelled: this is the hardware description for the leg EtherCAT lines, not the robot model. -->',
+             '<robot name="wisco_v1_legs">', '  <link name="base"/>']
+    for name, lo, hi, eff, vel in motors:
+        lines += ['  <link name="%s_link"/>' % name,
+                  '  <joint name="%s" type="revolute"><parent link="base"/><child link="%s_link"/>' % (name, name),
+                  '    <axis xyz="0 0 1"/><limit lower="%.6f" upper="%.6f" effort="%.1f" velocity="%.2f"/></joint>'
+                  % (lo, hi, eff, vel)]
+    return '\n'.join(lines + ['</robot>', ''])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--check', action='store_true', help='exit 1 if the files differ from what would be written')
+    args = ap.parse_args()
+    table, motors = build()
+    out = {os.path.join(HERE, 'config', 'legs.yaml'): HEADER + yaml.safe_dump(table, sort_keys=False, width=120),
+           os.path.join(HERE, 'urdf', 'legs.urdf'): urdf_text(motors)}
+    stale = []
+    for path, text in out.items():
+        old = open(path).read() if os.path.exists(path) else None
+        if old != text:
+            stale.append(path)
+            if not args.check:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, 'w') as f:
+                    f.write(text)
+    if args.check and stale:
+        print('stale: %s (run %s)' % (', '.join(stale), sys.argv[0]))
+        return 1
+    print('\n'.join(('wrote ' if not args.check else 'ok ') + p for p in (stale or out)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

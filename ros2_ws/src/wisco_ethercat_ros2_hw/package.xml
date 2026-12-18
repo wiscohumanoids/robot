@@ -28,6 +28,7 @@
   <depend>std_srvs</depend>
 
   <exec_depend>arm01_description</exec_depend>
+  <exec_depend>wisco_v1_description</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>ethercat_driver</exec_depend>

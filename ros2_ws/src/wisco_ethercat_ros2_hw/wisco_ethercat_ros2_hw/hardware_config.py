@@ -2,7 +2,7 @@
 
 Inputs:
   * config/actuator_models.yaml  per-model numbers
-  * config/joints.yaml           joint -> bus position, model, direction
+  * config/joints.yaml           joint -> master, bus position, model, direction
   * calibration file             per-joint zero offsets
   * the URDF                     joint names and position limits
 
@@ -98,6 +98,8 @@ class HardwareJoint:
     def __init__(self, row, model, calibration, urdf_limits):
         self.name = row['name']
         self.bus_position = int(row['bus_position'])
+        # IgH master (one per EtherCAT line / NIC); bus_position counts from 0 on each line
+        self.master = int(row.get('master', 0))
         self.model_name = row['model']
         self.pdo_profile = row.get('pdo_profile', '26042402')
         self.coulomb_ff_nm = float(row.get('coulomb_ff_nm') or 0.0)   # CSP friction feedforward
@@ -226,8 +228,9 @@ class HardwareConfig:
         # stage 3 (`arm limits`) writes soft limits into the calibration file;
         # they win over the URDF unless the joint table overrides them
         soft = calibration.get('soft_limits_rad') or {}
-        for joint, row in zip(sorted(self.joints, key=lambda j: j.bus_position),
-                              sorted(rows, key=lambda r: int(r['bus_position']))):
+        for joint, row in zip(sorted(self.joints, key=lambda j: (j.master, j.bus_position)),
+                              sorted(rows, key=lambda r: (int(r.get('master', 0)),
+                                                          int(r['bus_position'])))):
             lo, hi = (soft.get(joint.name) or [None, None])
             if 'soft_limits_rad' not in row and lo is not None and hi is not None:
                 joint.position_limits = (float(lo), float(hi))
@@ -271,11 +274,15 @@ class HardwareConfig:
                                   % (name, row['model'], ', '.join(sorted(self.models))))
             if int(row.get('direction', 1)) not in (1, -1):
                 raise ConfigError('joint %r: direction must be 1 or -1' % name)
+            master = int(row.get('master', 0))
+            if master < 0:
+                raise ConfigError('joint %r: master must be >= 0' % name)
             position = int(row['bus_position'])
-            if position in seen_positions:
-                raise ConfigError('bus_position %d is used by more than one joint' % position)
+            if (master, position) in seen_positions:
+                raise ConfigError('bus_position %d%s is used by more than one joint' % (
+                    position, '' if master == 0 else ' on master %d' % master))
             seen_names.add(name)
-            seen_positions.add(position)
+            seen_positions.add((master, position))
             model = dict(self.models[row['model']])
             model['counts_per_rev'] = row.get('counts_per_rev') or model['counts_per_rev']
             kt = self.kt_calibration.get(name)
@@ -287,13 +294,27 @@ class HardwareConfig:
             joints.append(HardwareJoint(row, model,
                                         zero_offsets, self.urdf_joints[name]))
 
-        expected = set(range(len(joints)))
-        if seen_positions != expected:
-            raise ConfigError(
-                'bus positions must be 0..%d with no gaps, got %s'
-                % (len(joints) - 1, sorted(seen_positions)))
-        joints.sort(key=lambda j: j.bus_position)
+        # positions are counted per line: each master's drives must be 0..n-1
+        for master in sorted({m for m, _ in seen_positions}):
+            got = sorted(p for m, p in seen_positions if m == master)
+            if got != list(range(len(got))):
+                raise ConfigError(
+                    'bus positions%s must be 0..%d with no gaps, got %s'
+                    % ('' if master == 0 else ' on master %d' % master, len(got) - 1, got))
+        joints.sort(key=lambda j: (j.master, j.bus_position))
         return joints
+
+    @property
+    def masters(self):
+        """The IgH master ids in use, ascending (0 alone for a single-line robot)."""
+        found = {j.master for j in self.joints} | ({self.gripper.master} if self.gripper else set())
+        return sorted(found) or [0]
+
+    @staticmethod
+    def drive_file(joint, multi_master):
+        if multi_master:
+            return 'drive_m%d_%02d_%s.yaml' % (joint.master, joint.bus_position, joint.name)
+        return 'drive_%02d_%s.yaml' % (joint.bus_position, joint.name)
 
     def warnings(self):
         """Problems worth printing at launch that do not stop it."""
@@ -455,12 +476,14 @@ class HardwareConfig:
         """Write slave configs and the hardware manifest; return the manifest path."""
         os.makedirs(out_dir, exist_ok=True)
         ethercat = []
+        multi = len(self.masters) > 1
         for joint in self.joints:
-            path = os.path.join(out_dir, 'drive_%02d_%s.yaml' % (joint.bus_position, joint.name))
+            path = os.path.join(out_dir, self.drive_file(joint, multi))
             with open(path, 'w') as f:
                 yaml.safe_dump(self.slave_config(joint), f, sort_keys=False)
             ethercat.append({
                 'name': joint.name,
+                'master': joint.master,
                 'position': joint.bus_position,
                 'slave_config': path,
                 'command_interfaces': [name for name in self.command_interfaces
@@ -470,19 +493,20 @@ class HardwareConfig:
             })
         if self.gripper is not None:
             g = self.gripper
-            path = os.path.join(out_dir, 'drive_%02d_%s.yaml' % (g.bus_position, g.name))
+            path = os.path.join(out_dir, self.drive_file(g, multi))
             with open(path, 'w') as f:
                 yaml.safe_dump(self.slave_config(g, gripper=True), f, sort_keys=False)
-            ethercat.append({'name': g.name, 'position': g.bus_position, 'slave_config': path,
+            ethercat.append({'name': g.name, 'master': g.master, 'position': g.bus_position, 'slave_config': path,
                              'command_interfaces': ['position', 'max_torque'],
                              'state_interfaces': list(TELEMETRY_STATE_INTERFACES) if g.drive_telemetry else []})
-            ethercat.sort(key=lambda e: e['position'])
+            ethercat.sort(key=lambda e: (e['master'], e['position']))
         manifest = {
             'use_mock_hardware': bool(use_mock_hardware),
             'control_frequency': float(control_frequency),
             'mode_of_operation': self.mode_of_operation,
             'command_interface': self.command_interface,
             'command_interfaces': list(self.command_interfaces),
+            'masters': self.masters,
             'ethercat': ethercat,
             'mock': list(self.mock_joints),
         }
@@ -690,6 +714,7 @@ def load_joint_profiles(models_file, joints_file):
         model = models.get(row['model'], {})
         out[row['name']] = {
             'model': row['model'],
+            'master': int(row.get('master', 0)),
             'bus_position': int(row['bus_position']),
             'direction': int(row.get('direction', 1)),
             'k_stiction': float(row.get('k_stiction', model.get('k_stiction', 0.0))),

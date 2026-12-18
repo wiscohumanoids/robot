@@ -14,6 +14,11 @@ on bus loss" and `610ed49` "cia402 drive: pass the target position through in ve
   `ethercat_driver/include/ethercat_driver/ethercat_bus_manager.hpp`), counted only once the domain has been complete.
   `ros2_control` then stops the hardware and the drives disable, so **the arm drops if it is not at rest**. Not yet
   tested on hardware.
+- **Every master stops when one loses its bus** (wisco, Wisco V1's two leg lines). `BusLossLatch`
+  (`ethercat_driver/include/ethercat_driver/bus_loss_latch.hpp`) is process-wide: the first master to detect a loss
+  latches it, and every other master's `read()` fails from then on, so ros2_control stops all of them. The latch
+  clears on the next `activateBus()`. `wisco_ethercat_ros2_hw/mock/multi_master_bus.hpp` models it in the tests. Not
+  yet tested on hardware.
 - **Mode-5 target passthrough.** Upstream `EcCiA402Drive` overwrites 0x607A with the actual position whenever 0x6061
   is not CSP, so a MyActuator drive in mode 5 (MIT) would only hold where it is. Ours passes 0x607A through in mode 5,
   as the mock master in `wisco_ethercat_ros2_hw` does (`mit_position_passthrough`).
@@ -25,4 +30,4 @@ real-time computer: `colcon build --symlink-install --packages-up-to wisco_ether
 
 **Updating from upstream.** Upstream main reports the working counter only as a diagnostic WARN, and its master
 refactor moved the bus-loss code, so a newer upstream will conflict there and the check has to be redone. Diff a new
-upstream release against `8900c04`, apply it here, and re-apply the three patches above.
+upstream release against `8900c04`, apply it here, and re-apply the four patches above.
