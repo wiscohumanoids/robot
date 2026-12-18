@@ -41,8 +41,8 @@
 //
 // Safety: when the joint angles cannot be solved (a motor reading the rods cannot produce, or a pose outside the
 // limits) or a target is out of reach, the motors' position targets hold where they are (no velocity, no feedforward)
-// and kp / kd keep their last values (pd_in_drive: the drive's stiffness; torque: 0, i.e. no torque, or the fallback
-// gains if the hold had engaged); the failure is counted and logged. With no upstream (not chained), ~/commands
+// and kp / kd keep their last values (pd_in_drive: the drive's stiffness; torque: 0, i.e. no torque), except in the
+// fallback hold, which sends its gains (computed from activation on); the failure is counted and logged. With no upstream (not chained), ~/commands
 // (std_msgs/Float64MultiArray, joint positions in the order of `mechanisms`, two per mechanism) sets the position
 // references, and the last one stays in force; until a command arrives the joints hold where they started.
 #ifndef WISCO_ETHERCAT_ROS2_HW__PARALLEL_LINKAGE_CONTROLLER_HPP_
@@ -115,7 +115,7 @@ private:
     bool fallback{false};
     int good_cycles{0};                                  // good cycles in a row while in the fallback
     linkage::Vec2 fallback_motor{};                      // motor positions held (hardware frame)
-    linkage::Vec2 fallback_kp{}, fallback_kd{};          // the scaled per-motor gains last sent
+    linkage::Vec2 fallback_kp{}, fallback_kd{};          // the scaled per-motor gains (from activation on)
     double ramp{1.0};                                    // after the fallback: 0 -> 1 blend into the reference
     linkage::Vec2 ramp_from{};
   };
@@ -125,6 +125,8 @@ private:
   void write_motor(std::size_t u, int m, double position, double velocity, double effort, double kp, double kd);
   void enter_fallback(std::size_t u, const char * why);
   void write_fallback(std::size_t u, const linkage::MotorState2 & crank, const linkage::JointState2 & joint);
+  void update_fallback_gains(std::size_t u, const linkage::MotorState2 & crank, const linkage::JointState2 & joint);
+  void write_unsolved_hold(std::size_t u);
   linkage::Vec2 measured_motor(std::size_t u) const;
   std::size_t cmd_index(std::size_t u, int motor, const std::string & iface) const;
 
