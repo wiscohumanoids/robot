@@ -14,8 +14,21 @@ import numpy as np
 from ..config import CalibrationStore, load_arm
 
 
+def require_live_counts(names, samples):
+    """Refuse a joint whose 0x6064 reads exactly 0 in every sample. A settled 18-bit
+    absolute encoder essentially never does; 0 means the drive is not reporting its
+    position (an unmapped or legacy PDO profile, the controller's q not received) or
+    reset it at power on, and a reference or fit from it would be wrong on every
+    restart. samples: (k, n) or (n,)."""
+    samples = np.atleast_2d(np.asarray(samples, float))
+    dead = [names[i] for i in range(samples.shape[1]) if np.all(samples[:, i] == 0.0)]
+    if dead:
+        raise RuntimeError('%s: 0x6064 reads exactly 0 counts. The drive is not reporting its position '
+                           '(PDO profile, encoder) or reset it at power on; fix that before capturing.'
+                           % ', '.join(dead))
+
+
 class EncoderReader:
-    """Passive encoder access through the `ethercat` command-line tool (SDO uploads) with the master idle."""
     method = 'passive_sdo'
 
     @contextmanager
@@ -29,14 +42,12 @@ class EncoderReader:
             yield self
 
     def command(self, *args):
-        """Run `ethercat <args>` and return its output (raises on failure)."""
         result = subprocess.run(['ethercat', *args], capture_output=True, text=True, timeout=5)
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or 'EtherCAT command failed')
         return result.stdout
 
     def require_idle_master(self, arm):
-        """Refuse unless the master is inactive and sees exactly the joint table's drive count."""
         master = self.command('master')
         if not re.search(r'Active:\s+no\b', master):
             raise RuntimeError('Stop ros2 launch before commissioning; the master is active.')
@@ -44,9 +55,25 @@ class EncoderReader:
         if not count or int(count.group(1)) != arm.n:
             raise RuntimeError('Expected exactly %d responding drives.' % arm.n)
 
+    def check_rated_current(self, arm):
+        """0x6075 (mA) is the rated current as an Iq amplitude: datasheet rms x sqrt(2)
+        (x4_10 7.8 A -> 11000, x4_36 6.1 A -> 8625, x6_60 9.5 A -> 13400, read 2026-11-23).
+        Every Nm <-> per-mille conversion assumes it; a drive that disagrees (other
+        model, other firmware) would scale every torque, clamp and 0x6072 cap."""
+        bad = []
+        for joint in arm.joints:
+            got = self.upload(joint.bus_position, 'int32', '0x6075')
+            want = joint.rated_current_a * math.sqrt(2) * 1000.0
+            if abs(got / want - 1.0) > 0.02:
+                bad.append('%s: 0x6075 = %d mA, expected %.0f (rated %.2f A rms x sqrt 2)'
+                           % (joint.name, got, want, joint.rated_current_a))
+        if bad:
+            raise RuntimeError('Drive rated current does not match the model table, so torque '
+                               'units would be off:\n  ' + '\n  '.join(bad))
+
     def disable_for_verification(self, arm):
-        """Disable any enabled drive (after checking the master is idle) before passive capture."""
         self.require_idle_master(arm)
+        self.check_rated_current(arm)
         for joint in arm.joints:
             if self.upload(joint.bus_position, 'uint16', '0x6041') & 4:
                 self.require_idle_master(arm)
@@ -60,19 +87,16 @@ class EncoderReader:
         self.require_idle(arm)
 
     def require_idle(self, arm):
-        """Refuse unless the master is idle and every drive is disabled."""
         self.require_idle_master(arm)
         for joint in arm.joints:
             if self.upload(joint.bus_position, 'uint16', '0x6041') & 4:
                 raise RuntimeError('%s is enabled. Disable the drives before commissioning.' % joint.name)
 
     def upload(self, position, kind, index):
-        """SDO upload of one object."""
         output = self.command('upload', '-p', str(position), '-t', kind, index, '0')
         return int(output.split()[-1])
 
     def capture(self, arm, joint):
-        """Average 20 SDO reads of 0x6064 for one joint, refusing if the reading moves."""
         self.require_idle(arm)
         values = []
         for _ in range(20):
@@ -81,6 +105,7 @@ class EncoderReader:
         self.require_idle(arm)
         if np.ptp(values) > joint.counts_per_rev * 0.2 / 360:
             raise RuntimeError('%s moved during measurement; hold it stationary and retry.' % joint.name)
+        require_live_counts([joint.name], np.asarray(values, float)[:, None])
         return float(np.mean(values))
 
     def capture_all(self, arm):
@@ -95,19 +120,17 @@ class EncoderReader:
         for i, joint in enumerate(arm.joints):
             if np.ptp(samples[:, i]) > joint.counts_per_rev * 0.2 / 360:
                 raise RuntimeError('%s moved during measurement; let the whole arm settle and retry.' % joint.name)
+        require_live_counts(arm.names, samples)
         return np.mean(samples, axis=0)
 
 
 class CyclicPositions:
-    """Encoder capture from cyclic feedback of a running arm launch (motors disabled)."""
     method = 'passive_cyclic'
 
     def __init__(self, client):
-        """Read through `client`."""
         self.client = client
 
     def capture_all(self, arm):
-        """Average several cyclic samples of every joint, refusing if the arm is moving."""
         samples = []
         for sample in range(12):
             if sample:
@@ -124,15 +147,14 @@ class CyclicPositions:
         if moving.size:
             names = ', '.join(arm.names[i] for i in moving)
             raise RuntimeError(f'{names} moved during capture. Let the supported arm settle.')
+        require_live_counts(arm.names, samples)
         return np.mean(samples, axis=0)
 
     def capture(self, arm, joint):
-        """One joint's averaged position."""
         return self.capture_all(arm)[arm.names.index(joint.name)]
 
 
 def angle(prompt):
-    """Prompt until the operator types a finite angle in degrees; returns radians."""
     while True:
         try:
             value = float(input(prompt))
@@ -143,21 +165,46 @@ def angle(prompt):
         print('Enter a finite angle in degrees relative to the robot model zero pose.')
 
 
-def fit_encoder(count_a, angle_a, count_b, angle_b):
-    """Direction, counts per radian and zero count from two (count, angle) readings at least 5 degrees apart."""
-    if abs(angle_b - angle_a) < math.radians(5):
-        raise ValueError('The two reference angles must differ by at least 5 degrees.')
+MIN_SPAN = math.radians(5)
+SCALE_TOLERANCE = 0.04
+
+
+def fit_encoder(count_a, angle_a, count_b, angle_b, configured_cpr=None, gear_ratio=None):
+    """Direction, counts per output revolution and zero from two measured angles.
+
+    Two hand-read angles cannot set the encoder scale to better than a few percent
+    (0.25 deg of reading error over a 10 deg span is 2.5%), and a scale that is a few
+    percent off skews every position and velocity. So the measured scale only picks
+    between the plausible encoder scales, the configured counts_per_rev or that
+    times / over the gear ratio (an output- vs motor-side encoder), and must be
+    within 4% of one of them; anything else is refused as a mapping or reading
+    error. Without configured_cpr (no candidates) the measured value is returned.
+    """
+    if abs(angle_b - angle_a) < MIN_SPAN:
+        raise ValueError('The two reference angles must differ by at least %.0f degrees.'
+                         % math.degrees(MIN_SPAN))
     slope = (count_b - count_a) / (angle_b - angle_a)
     if not math.isfinite(slope) or abs(count_b - count_a) < 10:
         raise ValueError('Insufficient encoder movement. Check the bus position and joint mapping.')
-    counts_per_rev = round(abs(slope) * 2 * math.pi)
+    measured = abs(slope) * 2 * math.pi
+    counts_per_rev = round(measured)
+    if configured_cpr:
+        candidates = [float(configured_cpr)]
+        if gear_ratio and gear_ratio > 1:
+            candidates += [configured_cpr * gear_ratio, configured_cpr / gear_ratio]
+        best = min(candidates, key=lambda c: abs(measured / c - 1))
+        if abs(measured / best - 1) > SCALE_TOLERANCE:
+            raise ValueError('Measured %.0f counts per output revolution, more than %.0f%% from every '
+                             'plausible scale (%s). Recheck the two angles and the joint mapping.'
+                             % (measured, SCALE_TOLERANCE * 100,
+                                ', '.join('%.0f' % c for c in candidates)))
+        counts_per_rev = int(round(best))
     direction = 1 if slope > 0 else -1
     zero = direction * count_a * 2 * math.pi / counts_per_rev - angle_a
     return direction, counts_per_rev, zero
 
 
 def atomic_text(path, text):
-    """Write `text` to `path` through a temporary file and an atomic rename."""
     path = Path(path)
     with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as stream:
         temporary = Path(stream.name)
@@ -173,8 +220,6 @@ def atomic_text(path, text):
 
 
 def run(args, reader=None):
-    """`arm commission --write-config`: measure direction, encoder scale, zero and usable limits per joint by hand.
-    """
     if not args.write_config:
         raise RuntimeError('Use arm commission --write-config to save measured encoder scales and directions.')
     if args.sim:
@@ -193,9 +238,12 @@ def run(args, reader=None):
             print('\n%s, EtherCAT bus position %d' % (joint.name, joint.bus_position))
             a = angle('Place at reference angle A, then enter its measured degrees: ')
             count_a = positions.capture(arm, joint)
-            b = angle('Place at reference angle B (at least 5 deg away), enter measured degrees: ')
+            b = angle('Place at reference angle B (at least 5 deg away; 30+ reads the scale far better), '
+                      'enter measured degrees: ')
             count_b = positions.capture(arm, joint)
-            direction, cpr, zero = fit_encoder(count_a, a, count_b, b)
+            row = next(r for r in arm.raw['joints'] if r['name'] == joint.name)
+            direction, cpr, zero = fit_encoder(count_a, a, count_b, b, joint.counts_per_rev,
+                                               float(row.get('gear_ratio') or 0) or None)
             input('Return to reference angle A and press Enter to verify repeatability: ')
             repeat = positions.capture(arm, joint)
             if abs(repeat - count_a) * 360 / cpr > 0.2:
@@ -253,5 +301,5 @@ def run(args, reader=None):
         atomic_text(arm.path, original)
         raise
     print('\nSaved measured calibration to %s' % path)
-    print('Start arm01.launch.py enable_motion:=true for powered position holding and checks.')
+    print('Start arm01.launch.py (motors on by default) for powered position holding and checks.')
     return 0

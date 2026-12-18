@@ -53,7 +53,7 @@ def run(args, reader=None):
     for name, count in zip(arm.names, counts):
         print('  %s: %.1f counts -> 0.00 relative degrees' % (name, count))
     print('No motors were enabled. To start position holding only:')
-    print('  ros2 launch wisco_ethercat_ros2_hw arm01.launch.py enable_motion:=true')
+    print('  ros2 launch wisco_ethercat_ros2_hw arm01.launch.py')
     print('Holding latches the actual startup position; it does not move back to the saved reference.')
     print('Motion commands and CAD gravity remain disabled. Do not re-zero routinely on each startup.')
     return 0

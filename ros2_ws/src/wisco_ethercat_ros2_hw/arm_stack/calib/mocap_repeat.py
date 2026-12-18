@@ -1,4 +1,4 @@
-"""`arm mocap-repeat`: repeatability, measured and pushed down.
+"""`arm mocap-repeat`: repeatability, measured and pushed down (spec: Mocap path).
 
 Calibration fixes accuracy, not repeatability. This stage:
 
@@ -37,7 +37,7 @@ import numpy as np
 from ..control.motion import Trace, move_to, stream, min_jerk
 from ..hw.client import Command, Payload
 from ..pace.bo import GPBO, Space
-from .common import DEG, StageContext, StageResult, feasible_poses, mount_payload, safe_home
+from .common import DEG, StageContext, StageResult, clear_of_keep_out, feasible_poses, mount_payload, safe_home
 
 RP_MM = 0.5
 DRIFT_MM = 0.25
@@ -70,37 +70,185 @@ def iso_poses(ctx: StageContext) -> np.ndarray:
     from the joint config if listed, else feasible random poses."""
     listed = (ctx.arm.raw.get('validation') or {}).get('iso_poses_rad')
     if listed:
-        return np.array(listed, float)
+        listed = np.array(listed, float)
+        bad = [i for i, q in enumerate(listed) if not clear_of_keep_out(ctx.arm.keep_out, q)]
+        if bad:
+            raise ValueError('validation.iso_poses_rad %s fall in a keep-out zone' % bad)
+        return listed
     rng = np.random.default_rng(42)
     return feasible_poses(ctx.model, POSES, rng, [j.max_torque_nm for j in ctx.arm.joints],
-                          spread=0.6)
+                          spread=0.6, zones=ctx.arm.keep_out)
 
 
 class Trial:
     """Settings of one repeatability run."""
 
-    def __init__(self, kp_scale=1.0, kd_scale=1.0, friction_ff_gain=1.0, approach=1, settle_s=0.5):
-        """One repeatability setting: drive gain scales, friction feed-forward, approach direction, settle time."""
+    def __init__(self, kp_scale=1.0, kd_scale=1.0, friction_ff_gain=1.0, approach=1, settle_s=0.5,
+                 impedance=None, lift_m=0.0):
         self.kp_scale = kp_scale
         self.kd_scale = kd_scale
         self.friction_ff_gain = friction_ff_gain
         self.approach = approach       # +1 / -1: fixed final direction; 0: free (random)
         self.settle_s = settle_s
+        # an ImpedanceConfig: reach and hold in Mode T (the drive's MIT mode on a mit:=true
+        # launch) instead of CSP; kp_scale/kd_scale/friction_ff_gain then do not apply
+        self.impedance = impedance
+        # > 0: each cycle leaves up to a pose about lift_m above this one, goes home (rest),
+        # comes back to the pose above and down onto it (joint moves). The - approach side goes LIFT_DIP_M past the pose and back
+        self.lift_m = float(lift_m)
 
     def as_dict(self):
-        """As a dict."""
-        return dict(self.__dict__)
+        """The tunable settings (what repeatability_tuning holds); not the impedance config."""
+        return {k: v for k, v in self.__dict__.items() if k not in ('impedance', 'lift_m')}
+
+
+MODE_T_PRE_SPEED = 0.6     # rad/s: Mode T leg to the pre-position (the goto --mode T speed run on arm01)
+FINAL_SPEED = 0.3          # rad/s: the last APPROACH leg, both modes
+
+
+def hold_command(trial: Trial, q):
+    """What holds q while a pose is measured: q itself (Mode P, the drive's CSP loop) or,
+    with trial.impedance, the Mode T spring at q with gravity comp and no friction help."""
+    c = trial.impedance
+    q = np.asarray(q, float)
+    if c is None:
+        return q
+    z = np.zeros_like(q)
+    return Command(mode='T', q=q.copy(), qd=z, kp=c.kp.copy(), kd=c.kd.copy(), tau_ff=z.copy(),
+                   torque_clamp=c.torque_clamp.copy(), gravity_ff=True, friction_ff_gain=0.0,
+                   payload=c.payload)
+
+
+def as_command(hold) -> Command:
+    """A hold from hold_command (a Command, or joint angles for Mode P) as a Command."""
+    return hold if isinstance(hold, Command) else Command(mode='P', q=np.asarray(hold, float))
+
+
+def _spring_leg(client, cfg, q0, goal, speed, extra_s, qs):
+    """Mode T along the impedance min-jerk anchor q0 -> goal, then extra_s at the goal.
+    Appends the measured q to qs; RuntimeError on an over-speed or oscillation trip."""
+    from ..control.impedance import Anchor, ImpedanceController, OscillationTrip
+    ctrl = ImpedanceController(cfg, Anchor(q0, goal, speed))
+    osc = OscillationTrip(cfg.torque_clamp)
+    s = client.state()
+    t0 = s.t
+    while s.t - t0 < ctrl.anchor.T + extra_s:
+        client.send(ctrl.command(s))
+        s = client.step(client.cmd_dt)
+        qs.append(s.q.copy())
+        if ctrl.overspeed is not None:
+            raise RuntimeError('Mode T reach: over-speed on joint %d' % (ctrl.overspeed + 1))
+        j = osc.update(s.t - t0, s.tau_cmd)
+        if j is not None:
+            raise RuntimeError('Mode T reach: oscillation on joint %d' % (j + 1))
+
+
+LIFT_DIP_M = 0.002         # the - approach side: this far past the pose, then back
+DESCENT_SPEED = 0.15       # rad/s peak for the moves between the pose and the point above it
+_routes = {}
+
+
+def hover_pose(model, keep_out, q_goal, lift):
+    """Joint angles with the tool roughly `lift` above q_goal's tool position (position IK
+    seeded at q_goal, inside the soft limits and keep-out; tries 100%, 75%, 50% of lift).
+    Returns (q_hover, height m reached); RuntimeError if none works."""
+    from .common import clear_of_keep_out
+    goal = model.fk(q_goal).translation
+    for frac in (1.0, 0.75, 0.5):
+        target = goal + np.array([0.0, 0.0, lift * frac])
+        r = model.ik(target, q_goal, method='lm', mask='position')
+        q = np.clip(r.q, model.lower + 1e-3, model.upper - 1e-3)
+        d = model.fk(q).translation - goal
+        if d[2] > 0.5 * lift * frac and np.hypot(d[0], d[1]) < 0.3 * lift * frac and \
+                clear_of_keep_out(keep_out, q):
+            return q, float(d[2])
+    raise RuntimeError('lift: found no joint pose about %.0f mm above this one inside the limits; '
+                       'try a smaller --lift-mm or another pose' % (lift * 1e3))
+
+
+def _route(ctx, q_goal, lift):
+    """(q_hover, q_dip, height): the pose above q_goal, and q_goal pushed LIFT_DIP_M past
+    itself along the hover -> goal direction (the - approach side)."""
+    key = (tuple(np.round(q_goal, 9)), lift)
+    if key not in _routes:
+        model = ctx.model
+        q_hover, h = hover_pose(model, ctx.arm.keep_out, q_goal, lift)
+        q_dip = np.clip(q_goal + (q_goal - q_hover) * (LIFT_DIP_M / max(h, 1e-6)), model.lower, model.upper)
+        _routes[key] = (q_hover, q_dip, h)
+    return _routes[key]
+
+
+def route_summary(ctx, q_goal, lift) -> str:
+    return 'down from %.0f mm above' % (_route(ctx, q_goal, lift)[2] * 1e3)
+
+
+def approach_tops(ctx, poses, trial: Trial):
+    """With trial.lift_m: the pose above each one (the warm-up visits these, not the poses,
+    so it never runs into an indicator already in place); else the poses."""
+    if not trial.lift_m > 0:
+        return poses
+    return np.array([_route(ctx, q, trial.lift_m)[0] for q in poses])
+
+
+def lift_off(ctx, q_goal, trial: Trial):
+    """With trial.lift_m: back up to the pose above the one just measured."""
+    if trial.lift_m > 0:
+        q_hover = _route(ctx, q_goal, trial.lift_m)[0]
+        if trial.impedance is not None:      # Mode T: the spring carries it up off the pose
+            _spring_leg(ctx.client, trial.impedance, q_goal, q_hover, DESCENT_SPEED, 0.0, [])
+        else:
+            move_to(ctx.client, q_hover, max_speed=DESCENT_SPEED, settle=0.0,
+                    friction_ff_gain=trial.friction_ff_gain)
+
+
+def _reach_lift(ctx, q_goal, trial: Trial, direction, speed):
+    client = ctx.client
+    kw = {'friction_ff_gain': trial.friction_ff_gain}
+    q_hover, q_dip, _ = _route(ctx, q_goal, trial.lift_m)
+    if trial.impedance is not None:
+        # Mode T: spring from home to above the pose, down onto it (and past and back for -),
+        # then the settle on the spring; the measurement hold stays in Mode T (hold_command)
+        c = trial.impedance
+        _spring_leg(client, c, client.state().q, q_hover, min(speed, MODE_T_PRE_SPEED), 0.0, [])
+        if direction < 0:
+            _spring_leg(client, c, q_hover, q_goal, DESCENT_SPEED, 0.0, [])
+            _spring_leg(client, c, q_goal, q_dip, DESCENT_SPEED, 0.0, [])
+            _spring_leg(client, c, q_dip, q_goal, DESCENT_SPEED, trial.settle_s, [])
+        else:
+            _spring_leg(client, c, q_hover, q_goal, DESCENT_SPEED, trial.settle_s, [])
+        return 0.0
+    move_to(client, q_hover, max_speed=speed, min_time=0.1, settle=0.0, **kw)   # above the pose
+    move_to(client, q_goal, max_speed=DESCENT_SPEED, settle=0.0, **kw)          # down onto it
+    if direction < 0:
+        move_to(client, q_dip, max_speed=DESCENT_SPEED, min_time=0.3, settle=0.0, **kw)   # a bit past
+        move_to(client, q_goal, max_speed=DESCENT_SPEED, min_time=0.3, settle=0.0, **kw)  # and back
+    n = max(1, int(trial.settle_s / client.cmd_dt))
+    stream(client, [q_goal] * n, [np.zeros_like(q_goal)] * n, **kw)
+    return 0.0
 
 
 def reach(ctx, q_goal, trial: Trial, rng, trace=None, speed=0.8):
-    """Move to q_goal, last leg from the trial's approach side; returns max overshoot (rad)."""
+    """Move to q_goal, last leg from the trial's approach side; returns max overshoot (rad).
+    With trial.impedance both legs and the settle are the Mode T spring (no CSP loop); the
+    pre-position anchor is followed straight into the final leg, without stopping."""
     client = ctx.client
     direction = trial.approach if trial.approach else rng.choice([-1, 1])
+    if trial.lift_m > 0:
+        return _reach_lift(ctx, q_goal, trial, direction, speed)
     pre = np.clip(q_goal - direction * APPROACH, ctx.model.lower, ctx.model.upper)
+    if trial.impedance is not None:
+        qs = []
+        _spring_leg(client, trial.impedance, client.state().q, pre, min(speed, MODE_T_PRE_SPEED), 0.0, [])
+        _spring_leg(client, trial.impedance, pre, q_goal, FINAL_SPEED, trial.settle_s, qs)
+        q = np.array(qs)
+        if trace is not None:
+            trace.q.extend(qs)
+        past = direction * (q - q_goal)
+        return float(np.max(past)) if len(q) else 0.0
     kw = {'friction_ff_gain': trial.friction_ff_gain}
     move_to(client, pre, max_speed=speed, settle=0.0, **kw)
     s = client.state()
-    qs, qds = min_jerk(s.q, q_goal, max(0.25, 1.875 * APPROACH / 0.3), client.cmd_dt)
+    qs, qds = min_jerk(s.q, q_goal, max(0.25, 1.875 * APPROACH / FINAL_SPEED), client.cmd_dt)
     stream(client, qs, qds, **kw)
     n = max(1, int(trial.settle_s / client.cmd_dt))
     tr = trace or Trace()
@@ -111,12 +259,13 @@ def reach(ctx, q_goal, trial: Trial, rng, trace=None, speed=0.8):
 
 
 def marker_position(mocap, client, q_hold=None, seconds=0.05):
-    """Average the cluster position while holding q_hold (keeps the watchdog fed)."""
+    """Average the cluster position while holding q_hold (keeps the watchdog fed); q_hold
+    is joint angles (Mode P) or a hold_command."""
     n = max(1, int(seconds / client.cmd_dt))
-    q_hold = client.state().q.copy() if q_hold is None else np.asarray(q_hold, float)
+    cmd = as_command(client.state().q.copy() if q_hold is None else q_hold)
     P = []
     for _ in range(n):
-        client.send(Command(mode='P', q=q_hold))
+        client.send(cmd)
         client.step(client.cmd_dt)
         P.append(mocap.marker_pose().translation)
     return np.mean(P, axis=0)
@@ -130,8 +279,29 @@ def source_position(source, client, q_hold):
     return source.position(client, q_hold)
 
 
-def iso_run(ctx, poses, cycles, trial: Trial, mocap, rng, home=None, ref_pose=None):
+def side_trial(trial: Trial, c: int, both: bool) -> Trial:
+    """both: even cycles finish from +, odd ones from - (the reversal split in
+    reversal_gap); else the trial as it is."""
+    if not both:
+        return trial
+    t = Trial(**trial.as_dict(), impedance=trial.impedance, lift_m=trial.lift_m)
+    t.approach = 1 if c % 2 == 0 else -1
+    return t
+
+
+def reversal_gap(positions: np.ndarray) -> Dict[str, np.ndarray]:
+    """positions from an alternating run (even cycles from +, odd from -): per pose,
+    the distance between the two sides' mean positions (backlash and anything else
+    that depends on the final direction, at the tip; ISO 9283's multi-directional
+    variation vAP from two directions), and each side's own RP."""
+    plus, minus = positions[0::2], positions[1::2]
+    gap = np.linalg.norm(plus.mean(axis=0) - minus.mean(axis=0), axis=1)
+    return {'gap': gap, 'rp_plus': iso_rp(plus)['rp'], 'rp_minus': iso_rp(minus)['rp']}
+
+
+def iso_run(ctx, poses, cycles, trial: Trial, mocap, rng, home=None, ref_pose=None, both=False):
     """cycles x poses from home. Returns positions (cycles, poses, 3), overshoot, ref positions.
+    both: alternate the final approach side per cycle (side_trial).
 
     `mocap` is the position source. The mocap sees every pose, so each cycle
     visits all poses. A fixture source (`one_pose_per_setup`, the indicator
@@ -141,7 +311,8 @@ def iso_run(ctx, poses, cycles, trial: Trial, mocap, rng, home=None, ref_pose=No
     mocap and is skipped for a fixture."""
     client = ctx.client
     home = safe_home(ctx.model) if home is None else home
-    _apply_gains(ctx, trial)
+    if trial.impedance is None:
+        _apply_gains(ctx, trial)
     P = np.zeros((cycles, len(poses), 3))
     over = 0.0
     refs = []
@@ -149,17 +320,19 @@ def iso_run(ctx, poses, cycles, trial: Trial, mocap, rng, home=None, ref_pose=No
         for k, q in enumerate(poses):
             move_to(client, home, max_speed=0.8, settle=0.05)
             reach(ctx, q, trial, rng)
-            mocap.setup(ctx, k, q)
+            mocap.setup(ctx, k, hold_command(trial, q))
             for c in range(cycles):
+                lift_off(ctx, q, trial)             # with a lift: up off the pose first
                 move_to(client, home, max_speed=0.8, settle=0.05)
-                over = max(over, reach(ctx, q, trial, rng))
-                P[c, k] = source_position(mocap, client, q)
+                over = max(over, reach(ctx, q, side_trial(trial, c, both), rng))
+                P[c, k] = source_position(mocap, client, hold_command(trial, q))
+            lift_off(ctx, q, trial)
         return P, over, refs
     for c in range(cycles):
         for k, q in enumerate(poses):
             move_to(client, home, max_speed=0.8, settle=0.05)
-            over = max(over, reach(ctx, q, trial, rng))
-            P[c, k] = marker_position(mocap, client, q)
+            over = max(over, reach(ctx, q, side_trial(trial, c, both), rng))
+            P[c, k] = marker_position(mocap, client, hold_command(trial, q))
         if ref_pose is not None:
             move_to(client, home, max_speed=0.8, settle=0.05)
             reach(ctx, ref_pose, Trial(approach=1, settle_s=0.5), rng)
@@ -181,26 +354,43 @@ def warm_up(ctx, poses, warm_s: float = None):
             break
 
 
-def iso_measure(ctx, source, cycles: int, rng, warm_s: float = None, poses=None) -> Dict:
+def iso_measure(ctx, source, cycles: int, rng, warm_s: float = None, poses=None, both: bool = False,
+                impedance=None, settle_s: float = None, lift_m: float = 0.0) -> Dict:
     """ISO 9283 measurement with the tuned settings (joint config
     `repeatability_tuning`, else defaults): warm-up, cycles x poses, RP and
     drift per pose. Used by `arm validate` and `arm repeat`, with the mocap or
-    the indicator cube."""
+    the indicator cube. both: alternate the approach side per cycle; RP and
+    drift are then judged per side (a reversal is not scatter) and the gap
+    between the sides is reported. impedance (an ImpedanceConfig): every reach and
+    hold in Mode T instead (repeatability_tuning is for CSP and is not used), settling
+    settle_s at each pose; the warm-up and the moves home stay in Mode P."""
     poses = iso_poses(ctx) if poses is None else poses
-    warm_up(ctx, poses, warm_s)
+    warm_up(ctx, approach_tops(ctx, poses, Trial(lift_m=lift_m)), warm_s)
     noise = source.static_noise_3sigma_m()
     tuned = (ctx.arm.raw.get('repeatability_tuning') or {})
-    trial = Trial(**{k: v for k, v in tuned.items() if k in Trial().as_dict()})
-    P, _, _ = iso_run(ctx, poses, cycles, trial, source, rng)
-    rp = iso_rp(P)['rp'] * 1e3
-    dr = drift(P) * 1e3
+    if impedance is None:
+        trial = Trial(**{k: v for k, v in tuned.items() if k in Trial().as_dict()})
+    else:
+        trial = Trial(impedance=impedance)
+    if settle_s is not None:
+        trial.settle_s = settle_s
+    trial.lift_m = lift_m
+    P, _, _ = iso_run(ctx, poses, cycles, trial, source, rng, both=both)
+    out = {'noise_3sigma_m': noise, 'positions': P, 'cycles': cycles, 'source': getattr(source, 'name', 'mocap')}
+    if both:
+        g = reversal_gap(P)
+        rp = np.maximum(g['rp_plus'], g['rp_minus']) * 1e3
+        dr = np.maximum(drift(P[0::2]), drift(P[1::2])) * 1e3
+        out.update(gap_mm=g['gap'] * 1e3, rp_plus_mm=g['rp_plus'] * 1e3, rp_minus_mm=g['rp_minus'] * 1e3)
+    else:
+        rp = iso_rp(P)['rp'] * 1e3
+        dr = drift(P) * 1e3
     ok = bool(noise < 1e-4 and np.all(rp < RP_MM) and np.all(dr < DRIFT_MM))
-    return {'rp_mm': rp, 'drift_mm': dr, 'noise_3sigma_m': noise, 'passed': ok, 'positions': P,
-            'cycles': cycles, 'source': getattr(source, 'name', 'mocap')}
+    out.update(rp_mm=rp, drift_mm=dr, passed=ok)
+    return out
 
 
 def _apply_gains(ctx, trial: Trial) -> bool:
-    """Scale the drives' own loop gains for a trial; False when the client cannot."""
     n = ctx.arm.n
     try:
         ctx.client.set_drive_gains(np.full(n, trial.kp_scale), np.full(n, trial.kd_scale))
@@ -263,7 +453,6 @@ LEVERS = {
 
 
 def run(ctx: StageContext, trials: int = None, warm_s: float = None) -> StageResult:
-    """`arm mocap-repeat`: ISO 9283 pose repeatability measured with mocap over the trial settings."""
     mocap = ctx.client.mocap()
     if mocap is None:
         return StageResult('mocap-repeat', False, {}, {}, ['no mocap source on this client'])

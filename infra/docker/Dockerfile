@@ -1,9 +1,11 @@
 # ROS 2 Jazzy development image for the whole stack: simulation, autonomy, and the ros2_control controllers.
 # Runs on a Mac (arm64, Docker Desktop) and on any Linux x86_64 host. The repo is mounted at /hsim (compose.yaml).
-# The EtherCAT master and ethercat_driver_ros2 are hardware-only and are not installed here.
+# The EtherCAT master is hardware-only and is not installed here, so colcon skips the vendored
+# ethercat_driver_ros2 packages (ros2_ws/colcon_defaults_container.yaml).
 FROM ros:jazzy-ros-base
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV COLCON_DEFAULTS_FILE=/hsim/ros2_ws/colcon_defaults_container.yaml
 
 # Navigation, behavior trees, teleop, state estimation, visualization bridge
 RUN apt-get update && apt-get install -y --no-install-recommends \

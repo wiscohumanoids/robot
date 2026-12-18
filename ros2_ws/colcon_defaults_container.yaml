@@ -1,0 +1,17 @@
+# colcon defaults for the development container and CI (COLCON_DEFAULTS_FILE, set in infra/docker/Dockerfile
+# and tools/ros.sh). The vendored EtherCAT driver needs the IgH EtherCAT master, which exists only on the robot's
+# real-time computer, so it is left out of the workspace here (packages-ignore: packages-skip would mean "built
+# already", and wisco_ethercat_ros2_hw's package.xml dependencies on them would then fail the build);
+# wisco_ethercat_ros2_hw builds without it (pp_test is left out).
+# On the RK3588: colcon build --symlink-install --packages-up-to wisco_ethercat_ros2_hw (infra/rk3588/arm01_bringup.md).
+build:
+  packages-ignore: &ethercat_driver
+    - ethercat_driver_ros2
+    - ethercat_driver
+    - ethercat_interface
+    - ethercat_manager
+    - ethercat_generic_slave
+    - ethercat_generic_cia402_drive
+    - ethercat_msgs
+test:
+  packages-ignore: *ethercat_driver

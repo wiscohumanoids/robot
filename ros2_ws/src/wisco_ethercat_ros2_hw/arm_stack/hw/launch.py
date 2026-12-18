@@ -19,6 +19,9 @@ class ArmLaunch:
             command = [
                 'ros2', 'launch', 'wisco_ethercat_ros2_hw', 'arm01.launch.py',
                 'joints_file:=' + arm.path, 'enable_motion:=' + str(enable_motion).lower(),
+                # the calibration tools drive the arm themselves, in a CSP session: stop
+                # searches need the per-cycle 0x6072 clamp, which MIT (the launch default) lacks
+                'go_to_rest:=false', 'mit:=false',
             ]
             if calibration_file:
                 command.append('calibration_file:=' + str(calibration_file))

@@ -11,7 +11,7 @@ namespace wisco_ethercat_ros2_hw
 namespace safety
 {
 
-enum class Mode { kVelocity, kEffort };
+enum class Mode { kVelocity, kEffort, kMit };
 
 struct JointLimits
 {
@@ -75,6 +75,63 @@ inline double safe_command(
       out -= limits.damping * velocity;
     }
     out = clamp_abs(out, limits.max_command);
+  }
+  return out;
+}
+
+// One joint's MIT (PVT, mode 5) command: the drive computes
+//   tau = kp * (position - p) + kd * (velocity - v) + effort.
+struct MitCommand
+{
+  double position = 0.0;  // rad
+  double velocity = 0.0;  // rad/s
+  double effort = 0.0;    // Nm feedforward
+  double kp = 0.0;
+  double kd = 0.0;
+  int mode = 5;           // 0x6060: 5 MIT, 8 CSP (follows position), 10 CST (applies effort)
+};
+
+inline bool mit_mode_allowed(int mode) {return mode == 5 || mode == 8 || mode == 10;}
+
+struct MitLimits
+{
+  double max_velocity;  // rad/s
+  double max_kp;
+  double max_kd;
+};
+
+// No fresh or finite command: no spring, only the joint's damping toward rest.
+inline MitCommand mit_hold(double position, const JointLimits & limits)
+{
+  MitCommand out;
+  out.position = std::isfinite(position) ? position : 0.0;
+  out.kd = limits.damping;
+  return out;
+}
+
+// The MIT tuple actually written: targets inside the soft limits, every term
+// clamped, gains non-negative. A spring target inside the limits keeps the
+// kp term from pushing outward; the feedforward is scaled near a limit the
+// same way an effort command is.
+inline MitCommand safe_mit_command(
+  const MitCommand & cmd, bool fresh, double position, double velocity,
+  const JointLimits & limits, const MitLimits & mit, double margin)
+{
+  const bool finite = std::isfinite(cmd.position) && std::isfinite(cmd.velocity) &&
+    std::isfinite(cmd.effort) && std::isfinite(cmd.kp) && std::isfinite(cmd.kd);
+  if (!fresh || !finite || !std::isfinite(position)) {
+    return mit_hold(position, limits);
+  }
+  MitCommand out;
+  out.mode = mit_mode_allowed(cmd.mode) ? cmd.mode : 5;
+  out.position = std::clamp(cmd.position, limits.position_min, limits.position_max);
+  out.velocity = clamp_abs(cmd.velocity, mit.max_velocity);
+  out.kp = std::clamp(cmd.kp, 0.0, mit.max_kp);
+  out.kd = std::clamp(cmd.kd, 0.0, mit.max_kd);
+  out.effort = safe_command(
+    Mode::kEffort, cmd.effort, true, position, velocity, limits, margin);
+  if (out.velocity != 0.0) {
+    out.velocity *= toward_limit_scale(position, out.velocity > 0.0, limits, margin);
   }
   return out;
 }

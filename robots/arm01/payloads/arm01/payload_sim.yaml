@@ -1,0 +1,18 @@
+name: payload
+mass_kg: 0.4
+com_m:
+- 0.01972799121442359
+- -0.009303260053204294
+- 0.07676587325504813
+frame: tool0
+mass_given: true
+com_std_m:
+- 0.0007506895613485872
+- 0.000771252087744125
+- 0.0006889229980297282
+mass_std_kg: null
+explained: 0.9818059622970857
+baseline: true
+measured: '2026-11-27T03:26:17'
+calibration_version: 2
+sim: true

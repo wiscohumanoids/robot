@@ -59,18 +59,21 @@ def _list(v):
 class Recorder:
     """Writes one session. Use as a context manager or call close()."""
 
-    def __init__(self, path: str, meta: Dict[str, Any]):
-        """Open an MCAP file and write the session metadata (requires a calibration version)."""
+    def __init__(self, path: str, meta: Dict[str, Any], digits: Optional[int] = None):
+        """digits: round floats to this many significant digits (arm node's per-launch
+        log: a third of the size; 6 digits is 1e-6 rad)."""
+        self.digits = digits
         try:
-            from mcap.writer import Writer
+            from mcap.writer import CompressionType, Writer
         except ImportError as e:  # pragma: no cover
-            raise ImportError('pip install mcap (or apt ros-<distro>-mcap-vendor)') from e
+            raise ImportError('the mcap Python package (PyPI mcap; Ubuntu has no python3-mcap)') from e
         if meta.get('calibration_version') is None:
             raise SessionRejected('meta needs calibration_version: sessions without one are rejected')
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         self.path = path
         self._f = open(path, 'wb')
-        self._w = Writer(self._f)
+        # lz4, not mcap's default zstd: python3-lz4 is on the arm PCs, python3-zstandard is not
+        self._w = Writer(self._f, compression=CompressionType.LZ4)
         self._w.start(profile='', library='arm_stack')
         self._ch = {}
         for topic, schema in SCHEMAS.items():
@@ -81,18 +84,25 @@ class Recorder:
         self._last_mode = None
         self._write('meta', {**meta, 't_ns': time.monotonic_ns()}, time.monotonic_ns())
 
+    def _l(self, v):
+        if v is None or self.digits is None:
+            return _list(v)
+        return [float('%.*g' % (self.digits, x)) if np.isfinite(x) else float(x)
+                for x in np.asarray(v, float).ravel()]
+
     def _write(self, topic, msg, t_ns):
         """Write one JSON message to a topic."""
         self._w.add_message(self._ch[topic], log_time=int(t_ns), publish_time=int(t_ns), sequence=0,
                             data=json.dumps(msg).encode())
 
-    def joint_state(self, s: JointState):
-        """Write one feedback sample."""
+    def joint_state(self, s: JointState, **extra):
+        """extra: more per-joint arrays for the row (arm node: q_target, tau_out)."""
         t = int(s.t * 1e9)
         self._write('joint_state', {
-            't_ns': t, 'q': _list(s.q), 'qd': _list(s.qd), 'tau': _list(s.tau),
-            'tau_raw_permille': _list(s.raw_permille), 'counts_raw': _list(s.raw_counts),
-            'status': [int(x) for x in s.status], 'mode': s.mode, 'fallback': bool(s.fallback)}, t)
+            't_ns': t, 'q': self._l(s.q), 'qd': self._l(s.qd), 'tau': self._l(s.tau),
+            'tau_raw_permille': self._l(s.raw_permille), 'counts_raw': _list(s.raw_counts),
+            'status': [int(x) for x in s.status], 'mode': s.mode, 'fallback': bool(s.fallback),
+            **{k: self._l(v) for k, v in extra.items()}}, t)
         if s.mode != self._last_mode:
             if self._last_mode is not None:
                 self.event('mode_switch', t_ns=t, **{'from': self._last_mode, 'to': s.mode})
@@ -102,8 +112,8 @@ class Recorder:
         """Write one command, with the torque actually sent."""
         t_ns = int(t * 1e9)
         self._write('joint_cmd', {
-            't_ns': t_ns, 'mode': cmd.mode, 'q': _list(cmd.q), 'qd': _list(cmd.qd), 'kp': _list(cmd.kp),
-            'kd': _list(cmd.kd), 'tau_ff': _list(cmd.tau_ff), 'tau_sent_permille': _list(tau_sent_permille)},
+            't_ns': t_ns, 'mode': cmd.mode, 'q': self._l(cmd.q), 'qd': self._l(cmd.qd), 'kp': self._l(cmd.kp),
+            'kd': self._l(cmd.kd), 'tau_ff': self._l(cmd.tau_ff), 'tau_sent_permille': self._l(tau_sent_permille)},
             t_ns)
 
     def event(self, event: str, t_ns: Optional[int] = None, **fields):
@@ -235,10 +245,32 @@ class Session:
 
 def iter_messages(path: str) -> Iterator:
     """Yield (topic, decoded JSON) for every message in an MCAP file."""
+    from mcap.exceptions import McapError
     from mcap.reader import make_reader
     with open(path, 'rb') as f:
-        for _schema, channel, message in make_reader(f).iter_messages():
-            yield channel.topic, json.loads(message.data)
+        try:
+            reader = make_reader(f)
+            reader.get_summary()
+        except McapError:
+            reader = None
+        if reader is not None:
+            for _schema, channel, message in reader.iter_messages():
+                yield channel.topic, json.loads(message.data)
+            return
+    # No footer: the writer was killed before close() (a crash, SIGKILL). Read the records
+    # in order up to where it stopped; the chunk being written then is lost.
+    from mcap.records import Channel, Message
+    from mcap.stream_reader import StreamReader
+    topics = {}
+    with open(path, 'rb') as f:
+        try:
+            for r in StreamReader(f, skip_magic=False, emit_chunks=False).records:
+                if isinstance(r, Channel):
+                    topics[r.id] = r.topic
+                elif isinstance(r, Message) and r.channel_id in topics:
+                    yield topics[r.channel_id], json.loads(r.data)
+        except (McapError, EOFError, ValueError):
+            return
 
 
 def load_session(path: str) -> Session:

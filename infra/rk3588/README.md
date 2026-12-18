@@ -5,6 +5,9 @@ it a command each cycle (`ros2_ws/src/wisco_ethercat_ros2_hw/`). For that loop t
 a real-time kernel, cores kept free of other work, and the network card's interrupts on the loop's core. The central
 computer (Jetson Thor or Jetson Orin NX) is not in this loop and needs none of this.
 
+arm01 already runs this way on an Orange Pi 5 Plus at 1 kHz: cabling, launch and updates are in
+[`arm01_bringup.md`](arm01_bringup.md) (that board was set up by hand, with cores 4–7 isolated).
+
 `setup_rt.sh` does the setup and the checks, on the RK3588 itself:
 
 ```bash

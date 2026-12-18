@@ -15,6 +15,12 @@
 
 # velocity: CSV (mode 9), commands in rad/s on /velocity_controller/commands
 # effort:   CST (mode 10), commands in Nm on /effort_controller/commands
+# mit:      MyActuator PVT/"MIT" (mode 5), the drive computes
+#           tau = kp*(p - p_fb) + kd*(v - v_fb) + tau_ff; commands on
+#           /mit_controller/commands, 5 values per joint [p rad, v rad/s, tau_ff Nm, kp, kd]
+#           (kp Nm/rad, kd Nm s/rad, output side), or 6 with a drive mode (5 / 8 / 10) for
+#           switching tests. Gains are clamped to mit_max_kp / mit_max_kd (top-level keys,
+#           default 20 / 2).
 control_mode: velocity
 
 joints:

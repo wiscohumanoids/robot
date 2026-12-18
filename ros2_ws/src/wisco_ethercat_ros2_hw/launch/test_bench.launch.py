@@ -33,7 +33,7 @@ from launch.event_handlers import OnShutdown
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from wisco_ethercat_ros2_hw.hardware_config import HardwareConfig
+from wisco_ethercat_ros2_hw.hardware_config import GRIPPER_CONTROLLER, HardwareConfig
 
 PACKAGE = 'wisco_ethercat_ros2_hw'
 
@@ -73,6 +73,7 @@ def _setup(context):
         calibration_file=arg('calibration_file') or None,
         control_mode=arg('control_mode') or None,
         template_file=template_file,
+        arm_mit=_truthy(arg('mit')),
     )
 
     if config.control_mode == 'arm' and enable_motion and not use_mock:
@@ -88,7 +89,8 @@ def _setup(context):
                  limits[n][0] < limits[n][1]))
                 for n in [j.name for j in config.joints]):
             raise RuntimeError('Record a passive arm reference for position holding, or '
-                               'complete arm calibration with the arm launch stopped first.')
+                               'complete arm calibration with the arm launch stopped first '
+                               '(enable_motion:=false launches feedback only).')
         import hashlib
         with open(arg('joints_file'), 'rb') as joint_file:
             joint_hash = hashlib.sha256(joint_file.read()).hexdigest()[:16]
@@ -121,7 +123,7 @@ def _setup(context):
         RegisterEventHandler(OnShutdown(on_shutdown=[
             OpaqueFunction(function=lambda _ctx: shutil.rmtree(out_dir, True) or [])])),
         LogInfo(msg='[%s] %s mode, %d drive(s) on %s, %d state-only joint(s); configs in %s' % (
-            PACKAGE, config.control_mode, len(config.joints),
+            PACKAGE, config.control_mode + (' (Mode T: MIT)' if config.arm_mit else ''), len(config.joints),
             'MOCK hardware' if use_mock else 'EtherCAT', len(config.mock_joints), out_dir)),
     ]
     for joint in config.joints:
@@ -161,8 +163,14 @@ def _setup(context):
         executable='spawner',
         arguments=[controller, '--controller-manager', '/controller_manager'],
     ))
+    if config.gripper is not None:
+        actions.append(Node(
+            package='controller_manager',
+            executable='spawner',
+            arguments=[GRIPPER_CONTROLLER, '--controller-manager', '/controller_manager'],
+        ))
 
-    if _truthy(arg('demo')) and config.control_mode != 'arm':
+    if _truthy(arg('demo')) and config.control_mode not in ('arm', 'mit'):
         script = ('multi_velocity_cmd.py' if config.command_interface == 'velocity'
                   else 'multiple_act_command.py')
         actions.append(Node(
@@ -195,9 +203,14 @@ def generate_launch_description():
                               default_value=os.path.join(config_dir, 'calibration.yaml'),
                               description='Per-joint zero offsets; empty for none'),
         DeclareLaunchArgument('control_mode', default_value='',
-                              description='velocity (CSV), effort (CST) or arm (CSP/CST via '
-                                          'the ArmController); empty uses the joint table'),
-        DeclareLaunchArgument('update_rate', default_value='100',
+                              description='velocity (CSV), effort (CST), mit (MyActuator '
+                                          'PVT/MIT, mode 5) or arm (CSP/CST via the '
+                                          'ArmController); empty uses the joint table'),
+        DeclareLaunchArgument('mit', default_value='false',
+                              description='control_mode arm only: run Mode T in the drive MIT '
+                                          'mode (5, PD in the drive) instead of CST. Uses RxPDO '
+                                          '0x1601, so 0x6072 is a fixed cap for the session'),
+        DeclareLaunchArgument('update_rate', default_value='1000',
                               description='Controller manager and EtherCAT cycle rate, Hz'),
         DeclareLaunchArgument('joint_state_rate', default_value='100',
                               description='joint_states publish rate, Hz (capped at update_rate)'),

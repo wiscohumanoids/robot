@@ -13,6 +13,7 @@ position.
 from __future__ import annotations
 
 import abc
+import dataclasses
 from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
@@ -55,6 +56,15 @@ class Command:
     # keeps the last one sent and adds its gravity, watchdog fallback included;
     # None = leave it as it is, mass 0 = clear it.
     payload: Optional[Sequence[float]] = None
+
+
+def with_procedure_clamp(cmd: Command, arm) -> Command:
+    """A command with no torque clamp gets the procedure limits (max_torque_nm): the RT
+    controller's own clamp is the datasheet rating (rt_max_torque_nm), and the stages
+    and operator modes must not run up to it unless they ask."""
+    if cmd.torque_clamp is not None:
+        return cmd
+    return dataclasses.replace(cmd, torque_clamp=np.array([j.max_torque_nm for j in arm.joints], float))
 
 
 @dataclass

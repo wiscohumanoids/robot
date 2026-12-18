@@ -23,7 +23,10 @@ from __future__ import annotations
 import numpy as np
 
 from ..control.motion import Trace, chirp, move_to
-from ..pace.backend import PARAMS, IsaacLabBackend, JointLog, JointReplayBackend, default_bounds
+from ..pace.backend import PARAMS, JointLog, JointReplayBackend, default_bounds
+# Isaac Lab backend disabled (2026-11-24: sim work moved to MuJoCo). Re-enable with the
+# commented-out IsaacLabBackend in pace/backend.py and the branch in fit().
+# from ..pace.backend import IsaacLabBackend
 from ..pace.cmaes import CMAES
 from .common import DEG, StageContext, StageResult, safe_home
 
@@ -116,13 +119,14 @@ def stiffness_prior(ctx) -> np.ndarray:
 def fit(model, arm, logs, generations=60, popsize=14, seed=0, backend='joint', drive_gains=None,
         hold_armature=None, stiffness=None, fixed_delay=None, torque_limit=None):
     """fixed_delay: per log, None (fit the delay) or seconds to pin it to."""
-    if backend == 'isaac':
-        sim = IsaacLabBackend(model, logs)
-    else:
-        # with the drive gains known, the held joints are simulated too (coupled
-        # replay), with their rotor armature from hold_armature
-        sim = JointReplayBackend(model, logs, hold_gains=drive_gains, hold_armature=hold_armature,
-                                 stiffness=stiffness, torque_limit=torque_limit)
+    # if backend == 'isaac':          # Isaac Lab backend disabled, see the import above
+    #     sim = IsaacLabBackend(model, logs)
+    if backend != 'joint':
+        raise ValueError("PACE backend %r is not available (only 'joint'; Isaac Lab is disabled)" % backend)
+    # with the drive gains known, the held joints are simulated too (coupled
+    # replay), with their rotor armature from hold_armature
+    sim = JointReplayBackend(model, logs, hold_gains=drive_gains, hold_armature=hold_armature,
+                             stiffness=stiffness, torque_limit=torque_limit)
     maps, opts = [], []
     for k, log in enumerate(logs):
         spec = arm.joints[log.joint]

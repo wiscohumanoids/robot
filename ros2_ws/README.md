@@ -18,7 +18,9 @@ One package per layer of the stack. Each owns the topics and TF edges listed for
 | `hsim_teleop` | bridges to the laptop viewer |
 | `hsim_bringup` | launch files, robot profiles, interface contract, live checks |
 | `hsim_interfaces` | custom messages, actions, services |
-| `wisco_ethercat_ros2_hw` | ros2_control hardware interface for MyActuator drives on EtherCAT, `SafeCommandController`, `ArmController`, mock EtherCAT, arm calibration toolkit |
+| `wisco_ethercat_ros2_hw` | ros2_control hardware interface for MyActuator drives on EtherCAT, `SafeCommandController`, `ArmController`, the humanoid's joint controllers, mock EtherCAT, the `arm` command line (motion, calibration, `arm node`) |
 | `hsim_mujoco_plugins` | MuJoCo plugins for the ros2_control simulation backends: the world's ground-truth state for `mujoco_ros2_control` (`backend:=ros2_control`), and `VirtualRobotSystem`, the robot's EtherCAT hardware simulated (`backend:=ethercat_sim`) |
 | `wisco_hipnuc_imu` | driver for the robot's HiPNUC IMU board on the RK3588: serial packets → `/imu` in pelvis axes, plus a bench and mount check |
 | `arm01_description` | arm01's URDF, meshes, joint configs, calibration store (a link to `robots/arm01/`) |
+| `ethercat_driver_ros2` | ICube's EtherCAT driver, vendored with our patches (`VENDORED.md`); needs the IgH master, so it builds only on the RK3588 and the container skips it (`colcon_defaults_container.yaml`) |
+| `wisco_mujoco` | arm01 in MuJoCo (the same joint config and calibration) and the Quest teleop scaffold; laptop only |
