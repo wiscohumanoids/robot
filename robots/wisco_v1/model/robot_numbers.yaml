@@ -270,7 +270,202 @@ masses:
       - 0.0
       - -0.12
       source: weighed on a scale, +/-5 g
-  overrides: {}
+  overrides:
+    left_ankle_pitch_link:
+      mass_kg: 0.08507
+      com:
+      - 0.007941
+      - -0.000309
+      - -0.006138
+      inertia:
+      - 1.75942e-05
+      - 0.0
+      - -2.31621e-06
+      - 2.04381e-05
+      - 0.0
+      - 1.52564e-05
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    left_ankle_roll_link:
+      mass_kg: 0.944
+      com:
+      - 0.032701
+      - -0.00329
+      - -0.039342
+      inertia:
+      - 0.002021
+      - 1.91693e-05
+      - 0.00124814
+      - 0.00377495
+      - 4.98171e-05
+      - 0.00267921
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    left_hip_pitch_link:
+      mass_kg: 1.83758
+      com:
+      - 0.006558
+      - -0.005464
+      - -0.017835
+      inertia:
+      - 0.00264707
+      - -2.66376e-05
+      - 1.57435e-06
+      - 0.00273619
+      - 0.000186293
+      - 0.00311876
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    left_hip_roll_link:
+      mass_kg: 1.45738
+      com:
+      - -0.003337
+      - 0.000116
+      - -0.087529
+      inertia:
+      - 0.00314349
+      - 1.95213e-07
+      - 0.000386177
+      - 0.00420268
+      - 1.30473e-06
+      - 0.00227111
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    left_hip_yaw_link:
+      mass_kg: 2.44927
+      com:
+      - -0.016001
+      - 0.004084
+      - -0.267185
+      inertia:
+      - 0.0114125
+      - 8.80917e-05
+      - -0.00117511
+      - 0.0106697
+      - 0.000327019
+      - 0.00417296
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    left_knee_link:
+      mass_kg: 2.03021
+      com:
+      - 0.026651
+      - 0.000123
+      - -0.145349
+      inertia:
+      - 0.0132192
+      - 3.3727e-05
+      - 0.000879654
+      - 0.0132074
+      - -0.000171892
+      - 0.00241746
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    pelvis:
+      mass_kg: 3.59525
+      com:
+      - -0.00025
+      - -5.0e-06
+      - 0.006561
+      inertia:
+      - 0.0133836
+      - 9.7213e-06
+      - 1.85722e-05
+      - 0.0055698
+      - 2.67382e-06
+      - 0.0124457
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_ankle_pitch_link:
+      mass_kg: 0.08507
+      com:
+      - 0.007941
+      - 0.000309
+      - -0.006138
+      inertia:
+      - 1.75942e-05
+      - 0.0
+      - -2.31621e-06
+      - 2.04381e-05
+      - 0.0
+      - 1.52564e-05
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_ankle_roll_link:
+      mass_kg: 0.944
+      com:
+      - 0.032701
+      - 0.00329
+      - -0.039342
+      inertia:
+      - 0.002021
+      - -1.91693e-05
+      - 0.00124814
+      - 0.00377495
+      - -4.98171e-05
+      - 0.00267921
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_hip_pitch_link:
+      mass_kg: 1.83758
+      com:
+      - 0.006558
+      - 0.005464
+      - -0.017835
+      inertia:
+      - 0.00264707
+      - 2.66376e-05
+      - 1.57435e-06
+      - 0.00273619
+      - -0.000186293
+      - 0.00311876
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_hip_roll_link:
+      mass_kg: 1.45738
+      com:
+      - -0.003337
+      - -0.000116
+      - -0.087529
+      inertia:
+      - 0.00314349
+      - -1.95213e-07
+      - 0.000386177
+      - 0.00420268
+      - -1.30473e-06
+      - 0.00227111
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_hip_yaw_link:
+      mass_kg: 2.44927
+      com:
+      - -0.016001
+      - -0.004084
+      - -0.267185
+      inertia:
+      - 0.0114125
+      - -8.80917e-05
+      - -0.00117511
+      - 0.0106697
+      - -0.000327019
+      - 0.00417296
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
+    right_knee_link:
+      mass_kg: 2.03021
+      com:
+      - 0.026651
+      - -0.000123
+      - -0.145349
+      inertia:
+      - 0.0132192
+      - -3.3727e-05
+      - 0.000879654
+      - 0.0132074
+      - 0.000171892
+      - 0.00241746
+      source: Onshape Legs V2 CAD (model/cad_legs_v2_inertials.json via cad_inertials.py), visible parts + datasheet motors
+        + 1.26 kg wiring/screw residual guess; total checked against 21.2 kg weighed
 control:
   modes:
     legs_waist_head: 'MyActuator EtherCAT mode 5 (PVT/MIT): position target + kp/kd per cycle, PD on the driver'

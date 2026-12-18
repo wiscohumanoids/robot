@@ -15,7 +15,8 @@ What it sets:
   - IMU frame pose and orientation, head-camera tilt, and a ROS optical frame for the camera
   - URDF: one <transmission> per joint (gear ratio, motor model, planned driver control mode)
   - MJCF: the "home" keyframe, the knees-bent pose the walking policies start from
-  - link masses from robot_numbers.yaml masses.overrides (inertia scaled with the mass)
+  - link masses from robot_numbers.yaml masses.overrides: mass, COM and, when given, the full inertia tensor
+    (cad_inertials.py writes the legs' and pelvis' from the Onshape Legs V2 CAD); else the inertia scales with the mass
 
 Run from this folder:  python sync_robot_folder.py   (then build_training_model.py and the checks in ../checks/)
 """
@@ -76,6 +77,15 @@ def _scale_mass(inertial_mass_get, inertial_mass_set, inertia_values, set_inerti
     set_inertia([fmt(float(x) * f) for x in inertia_values])
 
 
+def _full_inertia(override, order):
+    """An override's own inertia tensor (link frame, about its COM; given as ixx ixy ixz iyy iyz izz) in `order`
+    (URDF: the same; MJCF fullinertia: ixx iyy izz ixy ixz iyz), or None when it only sets mass/COM."""
+    if "inertia" not in override:
+        return None
+    v = dict(zip(("ixx", "ixy", "ixz", "iyy", "iyz", "izz"), override["inertia"]))
+    return [fmt(float(v[k])) for k in order]
+
+
 def sync_urdf(J):
     """Rewrite joint limits/dynamics, sensor frames, mass overrides and transmissions in robot.urdf.
     Returns the number of joints updated."""
@@ -125,8 +135,14 @@ def sync_urdf(J):
         inert = root.find(f"link[@name='{link}']/inertial")
         m, inertia = inert.find("mass"), inert.find("inertia")
         keys = ("ixx", "ixy", "ixz", "iyy", "iyz", "izz")
-        _scale_mass(lambda: m.get("value"), lambda s: m.set("value", s), [inertia.get(k) for k in keys],
-                    lambda vals: [inertia.set(k, s) for k, s in zip(keys, vals)], o)
+        full = _full_inertia(o, keys)
+        if full:      # a full CAD inertial: mass and tensor as given
+            m.set("value", fmt(o["mass_kg"]))
+            for k, s in zip(keys, full):
+                inertia.set(k, s)
+        else:
+            _scale_mass(lambda: m.get("value"), lambda s: m.set("value", s), [inertia.get(k) for k in keys],
+                        lambda vals: [inertia.set(k, s) for k, s in zip(keys, vals)], o)
         if "com" in o:
             inert.find("origin").set("xyz", " ".join(fmt(x) for x in o["com"]))
 
@@ -187,8 +203,13 @@ def sync_mjcf(J, home_pelvis_z):
         o = P.load_mass_overrides().get(b.get("name"))
         if o:
             inert = b.find("inertial")
-            _scale_mass(lambda: inert.get("mass"), lambda s: inert.set("mass", s), inert.get("fullinertia").split(),
-                        lambda vals: inert.set("fullinertia", " ".join(vals)), o)
+            full = _full_inertia(o, ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"))
+            if full:
+                inert.set("mass", fmt(o["mass_kg"]))
+                inert.set("fullinertia", " ".join(full))
+            else:
+                _scale_mass(lambda: inert.get("mass"), lambda s: inert.set("mass", s),
+                            inert.get("fullinertia").split(), lambda vals: inert.set("fullinertia", " ".join(vals)), o)
             if "com" in o:
                 inert.set("pos", " ".join(fmt(x) for x in o["com"]))
 

@@ -1,0 +1,39 @@
+{
+  "_about": "Per-link inertials of Wisco V1's legs and pelvis from the Onshape 'Legs V2' document (Legs V2 Full Assembly, workspace 7061abb0, read 2026-12-18) - read through the Onshape API by Claude. Frame: the assembly frame (CAD): +x = robot LEFT, -y = forward, +z = up; the assembly sits in the URDF zero pose with the hip pitch axis at z = -0.0585. Units SI; inertia about each link's COM, CAD axes, order [Ixx, Iyy, Izz, Ixy, Ixz, Iyz]. Only VISIBLE parts count (the 3DP casings, shin casings, hip casings and gantry handles are hidden: not on the robot), plus R-F-J2 Mount (hidden in the CAD by mistake, its mirror is visible). Frame parts use their Onshape materials (steel hard stops, Al 5052/6061, PLA foot and MCAP covers, neoprene soles). Motors carry no material in the CAD (linked read-only vendor models): each is its datasheet mass spread over its parts' volume (COM and transverse inertia from that), with its axial inertia fixed afterwards by cad_inertials.py (motors list). Only the RIGHT leg is used: the CAD's left leg sits ~1.4 deg rolled out; the left leg is its mirror image.",
+  "assignment": "Hips subassembly: |x| >= 0.075 -> <side>_hip_pitch_link (abduction plates, J1 spacers, J2 mounts, roll motor), else pelvis (plates, standoffs, IMU mount, hip pitch motors). Thigh: z > -0.2 -> hip_roll_link (upper brackets, MCAP mount/cover, yaw X6), else hip_yaw_link (J3 parts, main plates, J4 hard stops, knee X8). Shin -> knee_link (both ankle X4-36, cranks, pitch housings). Foot: u joint -> ankle_pitch_link; ankle rods half knee_link, half ankle_roll_link; the rest -> ankle_roll_link.",
+  "pelvis_origin_cad": [0.0, 0.0, -0.0585],
+  "links": {
+    "pelvis": {"m": 3.29525, "c": [-0.00000481701, 0.000249545, -0.051939], "I": [0.00191171, 0.0106702, 0.0098105, -0.00000891012, 0.00000245071, -0.0000170225]},
+    "right_hip_pitch_link": {"m": 1.76758, "c": [-0.137165, -0.00649724, -0.0763375], "I": [0.00183363, 0.000949572, 0.00220162, -0.0000256229, -0.000179196, -0.00000151438]},
+    "right_hip_roll_link": {"m": 1.32738, "c": [-0.142745, 0.00324595, -0.166009], "I": [0.00353178, 0.00256707, 0.00147648, 1.778e-7, -0.00000118835, -0.00035173]},
+    "right_hip_yaw_link": {"m": 2.32927, "c": [-0.14675, 0.0159093, -0.345665], "I": [0.00855025, 0.010055, 0.00317018, 0.0000837757, -0.000310997, 0.00111754]},
+    "right_knee_link": {"m": 1.92021, "c": [-0.142789, -0.00174184, -0.523823], "I": [0.0123507, 0.0122207, 0.00214536, 0.0000318996, 0.000162579, -0.000831993]},
+    "right_ankle_pitch_link": {"m": 0.0850739, "c": [-0.142357, -0.0080318, -0.704612], "I": [0.0000204381, 0.0000175942, 0.0000152564, 0.0, 0.0, 0.00000231621]},
+    "right_ankle_roll_link": {"m": 0.894002, "c": [-0.139026, -0.0327922, -0.755316], "I": [0.00357501, 0.00191396, 0.0025373, 0.000018154, -0.0000471785, -0.00118203]}
+  },
+  "motors": [
+    {"model": "X8-150", "link": "pelvis", "c": [-0.047, 0.0001, -0.0585], "axis": "x", "m": 1.33, "radius": 0.049},
+    {"model": "X8-150", "link": "pelvis", "c": [0.047, 0.0, -0.0585], "axis": "x", "m": 1.33, "radius": 0.049},
+    {"model": "X8-150", "link": "right_hip_pitch_link", "c": [-0.1427, -0.0094, -0.0785], "axis": "y", "m": 1.33, "radius": 0.049},
+    {"model": "X6-60", "link": "right_hip_roll_link", "c": [-0.1428, -0.0001, -0.1864], "axis": "z", "m": 0.82, "radius": 0.038},
+    {"model": "X8-150", "link": "right_hip_yaw_link", "c": [-0.1522, 0.0248, -0.3785], "axis": "x", "m": 1.33, "radius": 0.049},
+    {"model": "X4-36", "link": "right_knee_link", "c": [-0.1424, -0.0037, -0.4775], "axis": "y", "m": 0.36, "radius": 0.028},
+    {"model": "X4-36", "link": "right_knee_link", "c": [-0.1424, -0.0059, -0.5344], "axis": "y", "m": 0.36, "radius": 0.028}
+  ],
+  "_motors_note": "radius: approximate outer radius (datasheet outline, not measured). axis: the CAD axis the point-volume model left with ~0 inertia (the motor's own axis). The X4-36 axis is CAD y (fore-aft: the ankle motors' cranks swing in the sagittal plane); the X4 lines in the extraction had their smallest moment about y.",
+  "residual": {
+    "_about": "21.2 kg measured (both legs + hip block, wires and screws, 2026-12-18) minus the CAD's 19.94 kg (visible parts + datasheet motors, without the hidden torso X8): 1.26 kg of wiring, connectors, screws and nuts the CAD lacks (most imported hardware has no material) and the MCAP boards. A GUESS until per-link weighing: spread along the harness path, added at each link's COM.",
+    "pelvis": 0.30,
+    "hip_pitch_link": 0.07,
+    "hip_roll_link": 0.13,
+    "hip_yaw_link": 0.12,
+    "knee_link": 0.11,
+    "ankle_pitch_link": 0.0,
+    "ankle_roll_link": 0.05
+  },
+  "torso_motor": {
+    "_about": "The torso-yaw X8-150 in the Hips subassembly is hidden: not on the legs-only robot. The full robot model has torso_yaw, so its stator belongs on the pelvis there; it is added only with --with-torso-motor.",
+    "c": [0.0, 0.0, 0.0378], "axis": "z", "m": 1.33, "radius": 0.049
+  },
+  "measured_total_kg": 21.2
+}

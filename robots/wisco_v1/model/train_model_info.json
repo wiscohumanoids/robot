@@ -69,7 +69,7 @@
  },
  "default_pelvis_height": 0.68765,
  "ankle_pitch_lower_training": -0.546,
- "total_mass_kg": 40.551,
+ "total_mass_kg": 40.347,
  "collision_geoms_renamed": {
   "pelvis_col": "pelvis_collision",
   "left_hip_pitch_link_col": "left_hip_pitch_link_collision",

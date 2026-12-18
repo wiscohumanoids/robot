@@ -82,38 +82,38 @@
     <geom name="floor" type="plane" size="0 0 0.05" material="grid" friction="0.9 0.02 0.01" />
     <body name="pelvis" pos="0 0 0.70150">
       <freejoint name="floating_base" />
-      <inertial pos="-0.000370946 3.97043e-06 0.0333947" mass="4.73908" fullinertia="0.0217744 0.0166183 0.0126314 3.40706e-05 -7.17824e-06 5.94032e-07" />
+      <inertial pos="-0.00025 -5e-06 0.006561" mass="3.59525" fullinertia="0.0133836 0.0055698 0.0124457 9.7213e-06 1.85722e-05 2.67382e-06" />
       <geom class="visual" mesh="pelvis" />
       <geom name="pelvis_col" class="collision" type="mesh" mesh="pelvis_collision" />
       <site name="imu" pos="-0.051791 -0.000257852 0.0345015" quat="0.5 -0.5 0.5 -0.5" />
       <body name="left_hip_pitch_link" pos="-6.04604e-05 0.142629 -2.82412e-06">
         <joint name="left_hip_pitch" axis="0 -1 0" range="-2.79253 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-        <inertial pos="0.000213564 -0.00599759 -0.0178477" mass="1.88958" fullinertia="0.00324441 0.00291565 0.00336887 4.26786e-06 -1.03121e-05 0.000200237" />
+        <inertial pos="0.006558 -0.005464 -0.017835" mass="1.83758" fullinertia="0.00264707 0.00273619 0.00311876 -2.66376e-05 1.57435e-06 0.000186293" />
         <geom class="visual" mesh="left_hip_pitch_link" />
         <geom name="left_hip_pitch_link_col" class="collision" type="mesh" mesh="left_hip_pitch_link_collision" />
         <body name="left_hip_roll_link" pos="0.00015173 -1.11022e-16 -0.0199776">
           <joint name="left_hip_roll" axis="1 0 0" range="-0.610865 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-          <inertial pos="0.000995226 0.000151962 -0.0950312" mass="1.45291" fullinertia="0.00323835 0.00419865 0.00246535 1.5299e-06 -0.000130998 -1.01527e-07" />
+          <inertial pos="-0.003337 0.000116 -0.087529" mass="1.45738" fullinertia="0.00314349 0.00420268 0.00227111 1.95213e-07 0.000386177 1.30473e-06" />
           <geom class="visual" mesh="left_hip_roll_link" />
           <geom name="left_hip_roll_link_col" class="collision" type="mesh" mesh="left_hip_roll_link_collision" />
           <body name="left_hip_yaw_link" pos="-1.0842e-19 3.72318e-05 -6.93889e-18">
             <joint name="left_hip_yaw" axis="0 0 -1" range="-2.75762 2.75762" damping="0.02" frictionloss="1.6" armature="0.0253856" />
-            <inertial pos="-0.0181776 -0.000144207 -0.274215" mass="2.12883" fullinertia="0.00845881 0.00833638 0.00341852 3.62131e-06 -0.0010183 -1.79624e-05" />
+            <inertial pos="-0.016001 0.004084 -0.267185" mass="2.44927" fullinertia="0.0114125 0.0106697 0.00417296 8.80917e-05 -0.00117511 0.000327019" />
             <geom class="visual" mesh="left_hip_yaw_link" />
             <geom name="left_hip_yaw_link_col" class="collision" type="mesh" mesh="left_hip_yaw_link_collision" />
             <body name="left_knee_link" pos="-0.025 -7.04992e-15 -0.299994">
               <joint name="left_knee" axis="0 1 0" range="-0.0872665 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-              <inertial pos="0.0200513 0.000757993 -0.14822" mass="2.09076" fullinertia="0.0151974 0.0150441 0.00256399 6.45657e-05 0.000871314 -0.000387285" />
+              <inertial pos="0.026651 0.000123 -0.145349" mass="2.03021" fullinertia="0.0132192 0.0132074 0.00241746 3.3727e-05 0.000879654 -0.000171892" />
               <geom class="visual" mesh="left_knee_link" />
               <geom name="left_knee_link_col" class="collision" type="mesh" mesh="left_knee_link_collision" />
               <body name="left_ankle_pitch_link" pos="0.025 -3.39728e-14 -0.32">
                 <joint name="left_ankle_pitch" axis="0 -1 0" range="-0.546 0.785398" damping="0.100505" frictionloss="2.9029" armature="0.126052" />
-                <inertial pos="0.00018085 -0.000209147 -0.00703098" mass="0.133457" fullinertia="3.28174e-05 3.11529e-05 2.74644e-05 7.9271e-09 8.76524e-08 -3.73613e-09" />
+                <inertial pos="0.007941 -0.000309 -0.006138" mass="0.08507" fullinertia="1.75942e-05 2.04381e-05 1.52564e-05 0 -2.31621e-06 0" />
                 <geom class="visual" mesh="left_ankle_pitch_link" />
                 <geom name="left_ankle_pitch_link_col" class="collision" type="mesh" mesh="left_ankle_pitch_link_collision" />
                 <body name="left_ankle_roll_link" pos="1.77538e-17 -0.00035 -0.0175">
                   <joint name="left_ankle_roll" axis="1 0 0" range="-0.261799 0.261799" damping="0.0165883" frictionloss="1.17933" armature="0.0208049" />
-                  <inertial pos="0.0395989 -8.69524e-05 -0.0240202" mass="0.641709" fullinertia="0.000823903 0.00231931 0.00218571 -1.32215e-06 7.72896e-05 -6.1523e-06" />
+                  <inertial pos="0.032701 -0.00329 -0.039342" mass="0.944" fullinertia="0.002021 0.00377495 0.00267921 1.91693e-05 0.00124814 4.98171e-05" />
                   <geom class="visual" mesh="left_ankle_roll_link" />
                   <geom name="left_ankle_roll_link_col" class="collision" type="box" pos="0.0501587 0.000141269 -0.0340279" size="0.105 0.0425 0.01" />
                   <site name="left_sole" pos="0.0501587 0.000141269 -0.044028" />
@@ -129,32 +129,32 @@
       </body>
       <body name="right_hip_pitch_link" pos="-6.04604e-05 -0.142629 -2.82412e-06">
         <joint name="right_hip_pitch" axis="0 -1 0" range="-2.79253 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-        <inertial pos="1.02781e-05 0.00607496 -0.0176951" mass="1.88564" fullinertia="0.00323899 0.00290347 0.00336116 -1.06032e-05 -1.47574e-06 -0.000196951" />
+        <inertial pos="0.006558 0.005464 -0.017835" mass="1.83758" fullinertia="0.00264707 0.00273619 0.00311876 2.66376e-05 1.57435e-06 -0.000186293" />
         <geom class="visual" mesh="right_hip_pitch_link" />
         <geom name="right_hip_pitch_link_col" class="collision" type="mesh" mesh="right_hip_pitch_link_collision" />
         <body name="right_hip_roll_link" pos="0.00015173 1.11022e-16 -0.0199776">
           <joint name="right_hip_roll" axis="-1 0 0" range="-0.610865 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-          <inertial pos="0.00126564 7.74219e-05 -0.0952855" mass="1.45764" fullinertia="0.00324535 0.00421035 0.00246973 1.54993e-06 -0.000129497 -1.12103e-07" />
+          <inertial pos="-0.003337 -0.000116 -0.087529" mass="1.45738" fullinertia="0.00314349 0.00420268 0.00227111 -1.95213e-07 0.000386177 -1.30473e-06" />
           <geom class="visual" mesh="right_hip_roll_link" />
           <geom name="right_hip_roll_link_col" class="collision" type="mesh" mesh="right_hip_roll_link_collision" />
           <body name="right_hip_yaw_link" pos="-1.0842e-19 -3.72318e-05 -6.93889e-18">
             <joint name="right_hip_yaw" axis="0 0 1" range="-2.75762 2.75762" damping="0.02" frictionloss="1.6" armature="0.0253856" />
-            <inertial pos="-0.0185368 0.000494338 -0.273878" mass="2.12397" fullinertia="0.0084543 0.00833616 0.00340711 1.10338e-05 -0.00102717 1.33489e-05" />
+            <inertial pos="-0.016001 -0.004084 -0.267185" mass="2.44927" fullinertia="0.0114125 0.0106697 0.00417296 -8.80917e-05 -0.00117511 -0.000327019" />
             <geom class="visual" mesh="right_hip_yaw_link" />
             <geom name="right_hip_yaw_link_col" class="collision" type="mesh" mesh="right_hip_yaw_link_collision" />
             <body name="right_knee_link" pos="-0.025 7.04992e-15 -0.299994">
               <joint name="right_knee" axis="0 1 0" range="-0.0872665 2.79253" damping="0.13" frictionloss="0.34" armature="0.0461557" />
-              <inertial pos="0.0196999 -0.000551007 -0.147593" mass="2.08804" fullinertia="0.0150348 0.0148809 0.00256386 -6.22562e-05 0.000824942 0.000375237" />
+              <inertial pos="0.026651 -0.000123 -0.145349" mass="2.03021" fullinertia="0.0132192 0.0132074 0.00241746 -3.3727e-05 0.000879654 0.000171892" />
               <geom class="visual" mesh="right_knee_link" />
               <geom name="right_knee_link_col" class="collision" type="mesh" mesh="right_knee_link_collision" />
               <body name="right_ankle_pitch_link" pos="0.025 3.39728e-14 -0.32">
                 <joint name="right_ankle_pitch" axis="0 -1 0" range="-0.546 0.785398" damping="0.0987051" frictionloss="2.87679" armature="0.123795" />
-                <inertial pos="-0.000139511 0.000490891 -0.00697231" mass="0.133457" fullinertia="3.28222e-05 3.11379e-05 2.74444e-05 -8.10177e-09 1.00742e-07 2.19597e-09" />
+                <inertial pos="0.007941 0.000309 -0.006138" mass="0.08507" fullinertia="1.75942e-05 2.04381e-05 1.52564e-05 0 -2.31621e-06 0" />
                 <geom class="visual" mesh="right_ankle_pitch_link" />
                 <geom name="right_ankle_pitch_link_col" class="collision" type="mesh" mesh="right_ankle_pitch_link_collision" />
                 <body name="right_ankle_roll_link" pos="1.77538e-17 0.00035 -0.0175">
                   <joint name="right_ankle_roll" axis="-1 0 0" range="-0.261799 0.261799" damping="0.0165823" frictionloss="1.17899" armature="0.0207974" />
-                  <inertial pos="0.0399826 0.000522591 -0.0240939" mass="0.641709" fullinertia="0.000789494 0.00231028 0.00221017 -5.07873e-07 -1.10809e-05 -1.37032e-05" />
+                  <inertial pos="0.032701 0.00329 -0.039342" mass="0.944" fullinertia="0.002021 0.00377495 0.00267921 -1.91693e-05 0.00124814 -4.98171e-05" />
                   <geom class="visual" mesh="right_ankle_roll_link" />
                   <geom name="right_ankle_roll_link_col" class="collision" type="box" pos="0.0498413 0.000141267 -0.0339721" size="0.105 0.0425 0.01" />
                   <site name="right_sole" pos="0.0498413 0.000141267 -0.0439721" />
