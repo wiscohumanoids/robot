@@ -1,10 +1,14 @@
 """Rigid-body model of the arm: URDF load, Pinocchio FK, gravity, regressors.
 
 Calibration results layer on top of the supplied URDF without editing it:
-  * link_inertials (`arm gravity`): per-link mass and center of mass,
+  * link_inertials (stage 5): per-link mass and center of mass,
   * kinematic_overlay (mocap-calib): small per-joint origin translations and
     axis-tilt rotations,
-  * friction (`arm friction`): Coulomb + viscous per joint.
+  * friction (stage 6): Coulomb + viscous per joint.
+  * joint_springs (stage 5): a torque offset_nm + stiffness_nm_per_rad * q on a
+    joint, from its own angle alone: what the rigid-body model cannot carry, e.g.
+    the cable loop across arm01's J2 (-0.4 Nm near hanging, rising with the angle).
+    Added to gravity(); the RT GravityModel adds it the same way.
 """
 
 from __future__ import annotations
@@ -20,10 +24,8 @@ GRAVITY = np.array([0.0, 0.0, -9.81])
 
 class ArmModel:
 
-    """Pinocchio model of the arm: kinematics, gravity, mass matrix, friction, with calibration applied."""
     def __init__(self, urdf_path: str, joint_names: Sequence[str], tool_frame: str = 'tool0',
                  home: Optional[Sequence[float]] = None):
-        """Build the model from the URDF and keep the named joints (others fixed)."""
         self.urdf_path = urdf_path
         # the arm's resting pose (joint config `home_pose_rad`); None: q = 0
         self.home = None if home is None else np.asarray(home, float)
@@ -53,6 +55,9 @@ class ArmModel:
         self.velocity_limit = np.array([self.nominal.velocityLimit[i] for i in self.vidx])
         self.coulomb = np.zeros(len(self.joint_names))
         self.viscous = np.zeros(len(self.joint_names))
+        self.coulomb_per_nm_g = np.zeros(len(self.joint_names))   # Coulomb added per Nm of gravity load
+        self.spring_offset = np.zeros(len(self.joint_names))
+        self.spring_k = np.zeros(len(self.joint_names))
         # a copy: calibration layers edit self.model and read the nominal values,
         # so applying a calibration twice must not compound
         self.model = self.nominal.copy()
@@ -61,33 +66,31 @@ class ArmModel:
 
     @property
     def n(self) -> int:
-        """Number of arm joints."""
         return len(self.joint_names)
 
     # ------------------------------------------------------------------ conversion
     def _q(self, q: Sequence[float]) -> np.ndarray:
-        """Embed arm joint angles in the full configuration."""
         out = np.zeros(self.model.nq)
         out[self.qidx] = q
         return out
 
     def _v(self, v: Sequence[float]) -> np.ndarray:
-        """Embed arm joint velocities in the full velocity vector."""
         out = np.zeros(self.model.nv)
         out[self.vidx] = v
         return out
 
     def _from_v(self, v: np.ndarray) -> np.ndarray:
-        """Arm entries of a full velocity-sized vector."""
         return np.asarray(v)[self.vidx]
 
     def copy(self) -> 'ArmModel':
-        """Independent copy (model, data and friction)."""
         other = copy.copy(self)
         other.model = self.model.copy()
         other.data = other.model.createData()
         other.coulomb = self.coulomb.copy()
         other.viscous = self.viscous.copy()
+        other.coulomb_per_nm_g = self.coulomb_per_nm_g.copy()
+        other.spring_offset = self.spring_offset.copy()
+        other.spring_k = self.spring_k.copy()
         return other
 
     # ------------------------------------------------------------------ calibration layers
@@ -115,11 +118,11 @@ class ArmModel:
         self.data = self.model.createData()
 
     def apply_friction(self, friction: Dict[str, Dict]):
-        """Set Coulomb and viscous friction from a calibration's friction table."""
         for i, n in enumerate(self.joint_names):
             f = friction.get(n) or {}
             self.coulomb[i] = f.get('coulomb_nm') or 0.0
             self.viscous[i] = f.get('viscous_nm_s_per_rad') or 0.0
+            self.coulomb_per_nm_g[i] = f.get('coulomb_per_nm_gravity') or 0.0
 
     def apply_overlay(self, overlay: Optional[Dict]):
         """overlay: {joint: {'dxyz': [3], 'drot': [3] (rotation vector)}} on joint placements."""
@@ -136,8 +139,21 @@ class ArmModel:
                                                      M.translation + np.array(o.get('dxyz', [0, 0, 0])))
         self.data = self.model.createData()
 
+    def apply_springs(self, springs: Optional[Dict[str, Dict]]):
+        """springs: {joint: {'offset_nm', 'stiffness_nm_per_rad'}}; joints left out: none."""
+        self.spring_offset = np.zeros(self.n)
+        self.spring_k = np.zeros(self.n)
+        for i, n in enumerate(self.joint_names):
+            e = (springs or {}).get(n) or {}
+            self.spring_offset[i] = float(e.get('offset_nm') or 0.0)
+            self.spring_k[i] = float(e.get('stiffness_nm_per_rad') or 0.0)
+
+    def springs(self, q: Sequence[float]) -> np.ndarray:
+        return self.spring_offset + self.spring_k * np.asarray(q, float)
+
     def apply_calibration(self, calib: Dict, masses: Optional[Dict] = None):
-        """Apply link inertials and masses, friction and the kinematic overlay from a calibration."""
+        if calib.get('joint_springs'):
+            self.apply_springs(calib['joint_springs'])
         if calib.get('link_inertials') or masses:
             self.apply_link_inertials(calib.get('link_inertials') or {}, masses)
         if calib.get('friction'):
@@ -157,13 +173,11 @@ class ArmModel:
         return a / np.linalg.norm(a)
 
     def fk(self, q: Sequence[float], frame: Optional[str] = None) -> pin.SE3:
-        """Pose of `frame` (default the tool) at `q`."""
         frame = frame or self.tool_frame
         pin.framesForwardKinematics(self.model, self.data, self._q(q))
         return self.data.oMf[self.model.getFrameId(frame)].copy()
 
     def tool_position(self, q, frame=None) -> np.ndarray:
-        """Position of `frame` (default the tool)."""
         return self.fk(q, frame).translation.copy()
 
     def jacobian(self, q, frame=None) -> np.ndarray:
@@ -205,24 +219,26 @@ class ArmModel:
 
     # ------------------------------------------------------------------ dynamics
     def gravity(self, q: Sequence[float]) -> np.ndarray:
-        """Gravity torque at `q`."""
+        """Static holding torque: rigid-body gravity plus the joint springs."""
+        return self.rigid_gravity(q) + self.springs(q)
+
+    def rigid_gravity(self, q: Sequence[float]) -> np.ndarray:
         return self._from_v(pin.computeGeneralizedGravity(self.model, self.data, self._q(q)))
 
     def rnea(self, q, qd, qdd) -> np.ndarray:
-        """Inverse dynamics torque."""
         return self._from_v(pin.rnea(self.model, self.data, self._q(q), self._v(qd), self._v(qdd)))
 
-    def friction(self, qd: Sequence[float], eps: float = 0.02) -> np.ndarray:
-        """Friction torque (smooth Coulomb + viscous)."""
+    def friction(self, qd: Sequence[float], eps: float = 0.02, g=None) -> np.ndarray:
+        """Coulomb + viscous; g (gravity torque, payload included) adds the load term
+        coulomb_per_nm_g * |g| to the Coulomb level (gearbox friction grows with load)."""
         qd = np.asarray(qd, float)
-        return self.coulomb * np.tanh(qd / eps) + self.viscous * qd
+        fc = self.coulomb if g is None else self.coulomb + self.coulomb_per_nm_g * np.abs(np.asarray(g, float))
+        return fc * np.tanh(qd / eps) + self.viscous * qd
 
     def aba(self, q, qd, tau) -> np.ndarray:
-        """Forward dynamics: joint accelerations."""
         return self._from_v(pin.aba(self.model, self.data, self._q(q), self._v(qd), self._v(tau)))
 
     def mass_matrix(self, q) -> np.ndarray:
-        """Joint-space mass matrix at `q`."""
         M = np.asarray(pin.crba(self.model, self.data, self._q(q))).reshape(self.model.nv, self.model.nv)
         M = np.triu(M) + np.triu(M, 1).T
         return M[np.ix_(self.vidx, self.vidx)]
@@ -249,7 +265,6 @@ class ArmModel:
         return Y, Y0
 
     def first_moments(self) -> np.ndarray:
-        """Per-link mass x COM vectors, concatenated."""
         out = []
         for j in self.jid:
             I = self.model.inertias[j]
@@ -257,11 +272,9 @@ class ArmModel:
         return np.array(out)
 
     def masses(self) -> np.ndarray:
-        """Link masses."""
         return np.array([self.model.inertias[j].mass for j in self.jid])
 
     def set_first_moments(self, h: np.ndarray):
-        """Set link COMs from first moments (masses unchanged)."""
         for k, j in enumerate(self.jid):
             I = self.model.inertias[j]
             com = np.asarray(h[3 * k:3 * k + 3]) / I.mass
@@ -269,7 +282,6 @@ class ArmModel:
         self.data = self.model.createData()
 
     def peak_gravity_torque(self, samples: int = 500, seed: int = 0) -> np.ndarray:
-        """Largest gravity torque per joint over random configurations."""
         rng = np.random.default_rng(seed)
         peak = np.zeros(self.n)
         for _ in range(samples):

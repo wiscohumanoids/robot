@@ -1,0 +1,2 @@
+# arm show poses (deg, joint order as the arm config); written by arm show --save-pose / --gripper-stops
+gripper_stops_deg: {closed: 143.14, open: 76.52}

@@ -12,9 +12,9 @@ Two backends:
                       axis and gravity along the sweep taken from the
                       Pinocchio model. Vectorized over every candidate of every
                       joint, so one CMA-ES generation is one batched replay.
-  IsaacLabBackend     replays the same arrays in Isaac Lab (full arm, one env
-                      per candidate), isaac_backend.py. Needs isaaclab;
-                      selected with backend='isaac'.
+  IsaacLabBackend     DISABLED (commented out below; sim work moved to MuJoCo).
+                      Replayed the same arrays in Isaac Lab (full arm, one env
+                      per candidate), isaac_backend.py; needed isaaclab.
 """
 
 from __future__ import annotations
@@ -222,16 +222,18 @@ class JointReplayBackend:
         return out
 
 
-class IsaacLabBackend:
-    """The Isaac Lab replay (full arm, same parameters): arm_stack/pace/isaac_backend.py.
-
-    Imported lazily so the stack runs without Isaac Lab; constructing it without
-    an importable `isaaclab` raises an ImportError saying how to get it.
-    """
-
-    def __new__(cls, *args, **kwargs):
-        from .isaac_backend import IsaacLabBackend as _Impl
-        return _Impl(*args, **kwargs)
+# Isaac Lab backend disabled (2026-11-24: sim work moved to MuJoCo). The implementation
+# is still in isaac_backend.py / isaac_cfg.py and tools/isaac/.
+# class IsaacLabBackend:
+#     """The Isaac Lab replay (full arm, same parameters): arm_stack/pace/isaac_backend.py.
+#
+#     Imported lazily so the stack runs without Isaac Lab; constructing it without
+#     an importable `isaaclab` raises an ImportError saying how to get it.
+#     """
+#
+#     def __new__(cls, *args, **kwargs):
+#         from .isaac_backend import IsaacLabBackend as _Impl
+#         return _Impl(*args, **kwargs)
 
 
 def default_bounds(spec, drive_known: Optional[Dict] = None):

@@ -45,12 +45,17 @@ private:
   };
 
   static int64_t steady_now_ns();
+  std::vector<std::string> interface_names() const;
+  void write_mit(size_t joint, const safety::MitCommand & c);
   void write_zero();
 
   std::vector<std::string> joints_;
   std::string interface_name_;
   safety::Mode mode_ = safety::Mode::kVelocity;
   std::vector<safety::JointLimits> limits_;
+  std::vector<safety::MitLimits> mit_limits_;
+  // command interfaces per joint: 1, or 5 in MIT mode (kMitInterfaces order)
+  size_t per_joint_ = 1;
   double soft_margin_ = 0.1;
   int64_t timeout_ns_ = 100000000;
 

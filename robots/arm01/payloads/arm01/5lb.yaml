@@ -1,0 +1,18 @@
+name: 5lb
+mass_kg: 2.27
+com_m:
+- 0.00299768774369128
+- 0.006367419698330759
+- -0.10115311899666525
+frame: tool0
+mass_given: true
+com_std_m:
+- 0.003657578893381297
+- 0.005182132852291194
+- 0.00439752486840088
+mass_std_kg: null
+explained: 0.8212141360544423
+baseline: false
+measured: '2026-12-01T23:51:31'
+calibration_version: 25
+sim: false

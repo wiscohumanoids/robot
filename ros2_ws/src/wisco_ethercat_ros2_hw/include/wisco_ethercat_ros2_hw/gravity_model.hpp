@@ -3,7 +3,8 @@
 
 // Gravity torques from the URDF, with the calibration layered on top the same
 // way arm_stack/model/robot.py does it: weighed masses and fitted COMs per
-// link (`arm gravity`) and the mocap kinematic overlay. Joints not driven (the
+// link (stage 5), per-joint springs (joint_springs: offset + stiffness * q,
+// added to gravity()) and the mocap kinematic overlay. Joints not driven (the
 // wrist parallelogram's mimic joints) are locked at zero.
 //
 // Used by the ArmController's RT loop; test/test_gravity_parity.cpp checks it
@@ -23,8 +24,8 @@ namespace wisco_ethercat_ros2_hw
 class GravityModel
 {
 public:
-  // Writes the calibration's friction into cfg.coulomb / cfg.viscous (sized to
-  // joints by the caller).
+  // Writes the calibration's friction into cfg.coulomb / cfg.viscous /
+  // cfg.coulomb_per_nm_g (sized to joints by the caller).
   bool build(
     const std::string & urdf_xml, const std::vector<std::string> & joints,
     const std::string & calibration_file, const std::vector<std::string> & mass_links,
@@ -37,7 +38,6 @@ public:
   // order). Not for the RT loop. False if the frame does not exist.
   bool frame_placement(const std::vector<double> & q, const std::string & frame, pinocchio::SE3 & out);
 
-  // The built model.
   const pinocchio::Model & model() const {return model_;}
 
   // Payload: a point mass fixed in `frame` (tool0), carried as extra inertia on
@@ -72,6 +72,7 @@ private:
   Eigen::VectorXd q_;
   std::vector<pinocchio::JointIndex> jid_;
   std::vector<int> vidx_;
+  std::vector<double> spring_offset_, spring_k_;   // joint_springs, config order
   pinocchio::JointIndex payload_joint_ = 0;
   pinocchio::SE3 payload_placement_ = pinocchio::SE3::Identity();
   pinocchio::Inertia payload_base_ = pinocchio::Inertia::Zero();

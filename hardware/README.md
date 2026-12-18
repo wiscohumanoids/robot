@@ -25,6 +25,7 @@ controllers keep the joints safe if those targets stop arriving.
 | Path | What | State |
 |---|---|---|
 | [`estop/`](estop/README.md) | wireless e-stop: ESP32-S3 transmitter firmware (ESP-IDF) and the RK3588 receiver (Python, systemd). Motor power stays on only while heartbeats arrive; STOP, or 150 ms of silence, cuts it and latches until reset | tested end to end with a laptop as the receiver; the RK3588 GPIO path is still to be tested |
+| [`drives/myactuator/`](drives/myactuator/) | MyActuator RMD-X reference files: the ESI (`MT-Device_260424.xml`, firmware 26042402) and drive EEPROM (SII) dumps read 2026-11-16 (`sii_good_p0.bin`, `sii_old_p1/p2.bin`) | reference |
 
 ## Elsewhere in the repo
 
@@ -34,6 +35,7 @@ controllers keep the joints safe if those targets stop arriving.
 | IMU board (HiPNUC EVAL_HI05) on the RK3588: driver, board setup, axis and mount check | `ros2_ws/src/wisco_hipnuc_imu/README.md` |
 | The robot's internal network (Jetson ↔ RK3588): ROS 2 on the cable only, clock sync | `infra/robot_network/README.md` |
 | RK3588 real-time setup: PREEMPT_RT kernel, core isolation, cyclictest, the `update_rate` ramp | `infra/rk3588/README.md` |
+| arm01 on the Orange Pi 5 Plus (RK3588): cabling, power, launch at 1 kHz, update | `infra/rk3588/arm01_bringup.md` |
 | Sim-to-real for walking: leg actuator identification (PACE), the steps to first steps | `training/sim2real/README.md` |
 | arm01 calibration and identification (PACE) | `robots/arm01/README.md` |
 | Wisco V1 hardware observations from simulation (masses, ankle motor sizing, calibration, IMU, drive gains and delay, supply voltage) | `robots/wisco_v1/hardware_observations.md` |

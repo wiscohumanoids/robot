@@ -1,0 +1,113 @@
+<title>arm01 5 lb Torque Check</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one narrow engineering memo column; the table is the page. */
+:root {
+  --bg: #f7f8f9; --surface: #ffffff; --fg: #1b2026; --muted: #5b6672; --line: #d9dee3;
+  --over: #b3261e; --over-bg: #fbeceb; --ok: #2e6b3f; --ok-bg: #eaf4ec; --edge: #8a5a00; --edge-bg: #fbf3e1;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14181c; --surface: #1b2026; --fg: #e6e9ec; --muted: #9aa5b0; --line: #2d343b;
+  --over: #ff8a80; --over-bg: #3a1f1d; --ok: #8fd19e; --ok-bg: #1d3324; --edge: #f2c46d; --edge-bg: #352a14; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #14181c; --surface: #1b2026; --fg: #e6e9ec; --muted: #9aa5b0; --line: #2d343b;
+  --over: #ff8a80; --over-bg: #3a1f1d; --ok: #8fd19e; --ok-bg: #1d3324; --edge: #f2c46d; --edge-bg: #352a14; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--sans); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 780px; margin: 0 auto; padding-block: 40px 56px; display: grid; gap: 28px; }
+h1 { font-size: 1.6rem; font-weight: 600; margin: 0; text-wrap: balance; }
+h2 { font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; }
+p, li { max-width: 65ch; margin: 0; }
+.lede { color: var(--muted); }
+.verdict { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ok); border-radius: 6px; padding: 16px 18px; display: grid; gap: 8px; }
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-variant-numeric: tabular-nums; }
+th, td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; vertical-align: bottom; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+tr:last-child td { border-bottom: 0; }
+td.num { font-family: var(--mono); font-size: 0.9rem; }
+.pill { display: inline-block; font-size: 0.78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+.pill.over { color: var(--over); background: var(--over-bg); }
+.pill.ok { color: var(--ok); background: var(--ok-bg); }
+.pill.edge { color: var(--edge); background: var(--edge-bg); }
+.sub { display: block; font-size: 0.78rem; color: var(--muted); font-family: var(--sans); text-transform: none; letter-spacing: 0; font-weight: 400; }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+a { color: inherit; text-underline-offset: 2px; }
+footer { color: var(--muted); font-size: 0.85rem; }
+</style>
+
+<main>
+  <header style="display:grid;gap:8px">
+    <h1>arm01: can it hold 5 lb continuously in any pose?</h1>
+    <p class="lede">Static holding torque per joint with a 5 lb (2.27 kg) weight mounted on the J7 flange (no gripper), at each joint's worst pose, against the actuator's continuous (rated) and peak torque. All torques in N·m at the joint output.</p>
+  </header>
+
+  <section class="verdict">
+    <h2>Answer</h2>
+    <p><strong>Yes.</strong> With the weight's centre on J7's axis, 3 to 10 cm out from the flange, every joint stays under its continuous rating even in its worst pose. The tightest is J3 at 86% of rated. Holding a weight against gravity is a continuous load, so the rated torque is the limit that applies, and it is met.</p>
+    <p>Every joint also stays at or under 30% of peak torque, so moving the weight has headroom too.</p>
+  </section>
+
+  <section>
+    <h2>Worst-case holding torque (N·m)</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Joint</th><th>Actuator</th><th>Arm alone</th><th>With 5 lb<span class="sub">3–10 cm past flange</span></th><th>Rated (continuous)</th><th>Peak</th><th>Continuous?</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>J1 shoulder pitch</td><td>RMD-X6-P20-60-E</td><td class="num">6.0</td><td class="num">13.6–14.4</td><td class="num">20</td><td class="num">60</td><td><span class="pill ok">Yes, 72%</span></td></tr>
+          <tr><td>J2 shoulder roll</td><td>RMD-X6-P20-60-E</td><td class="num">7.0</td><td class="num">15.7–16.6</td><td class="num">20</td><td class="num">60</td><td><span class="pill ok">Yes, 83%</span></td></tr>
+          <tr><td>J3 shoulder yaw</td><td>RMD-X4-P36-36-E</td><td class="num">3.0</td><td class="num">8.1–9.0</td><td class="num">10.5</td><td class="num">30–34</td><td><span class="pill edge">Yes, 86%</span></td></tr>
+          <tr><td>J4 elbow</td><td>RMD-X4-P36-36-E</td><td class="num">2.4</td><td class="num">6.9–8.0</td><td class="num">10.5</td><td class="num">30–34</td><td><span class="pill ok">Yes, 76%</span></td></tr>
+          <tr><td>J5 forearm yaw</td><td>RMD-X4-P36-36-E</td><td class="num">0.1</td><td class="num">0.2–1.7</td><td class="num">10.5</td><td class="num">30–34</td><td><span class="pill ok">Yes</span></td></tr>
+          <tr><td>J6 wrist pitch</td><td>RMD-X4-P12-10-E</td><td class="num">0.1</td><td class="num">0.2–1.7</td><td class="num">4</td><td class="num">10</td><td><span class="pill ok">Yes</span></td></tr>
+          <tr><td>J7 wrist yaw</td><td>RMD-X4-P12-10-E</td><td class="num">0.1</td><td class="num">0.1</td><td class="num">4</td><td class="num">10</td><td><span class="pill ok">Yes</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="margin-top:10px;color:var(--muted)">Percentages are the 10 cm case against the rated torque. J7 carries almost nothing because the weight sits on its own axis.</p>
+  </section>
+
+  <section style="display:grid;gap:10px">
+    <h2>Straight-arm hold at full extension (lateral raise)</h2>
+    <p>With the arm straight out at shoulder height, every joint stays under its rating in every twist of the upper arm and wrist: at worst 75–84% of rated, depending on how far past the flange the weight sits. The shoulders carry most of it (J1 up to 14.6 N·m, J2 up to 16.7 N·m).</p>
+  </section>
+
+  <section>
+    <h2>Where the numbers come from</h2>
+    <ul>
+      <li><strong>Required torque:</strong> computed, not measured. It is the static gravity torque from arm01's CAD link masses and centres of mass (the URDF), with no gripper. The fitted gravity calibration is tuned for compensating the arm with the temporary gripper and is not used here. As a cross-check, arm01's last measured fit without a gripper (calibration v16) gives 1–2 N·m less on every loaded joint, so the CAD numbers are the conservative ones.</li>
+      <li><strong>Payload:</strong> 2.27 kg point mass on J7's axis, 3, 6 or 10 cm out from the flange face. If the weight mounts off J7's axis, the wrist and elbow loads change and this needs rerunning.</li>
+      <li><strong>Worst case:</strong> the largest value over 20,000 random poses within each joint's soft limits; the true maximum can be slightly higher. Each joint has its own worst pose.</li>
+      <li><strong>Straight-arm hold:</strong> 12,070 sampled poses with the elbow at its straightest (18°), the elbow and flange within 3 cm of shoulder height.</li>
+      <li><strong>Gravity only:</strong> no acceleration, no contact forces.</li>
+      <li><strong>Ratings:</strong> rated and peak torque from MyActuator spec tables as listed by retailers (links below). Listings disagree on the X4-36 peak (30 vs 34 N·m).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Before running it on the arm</h2>
+    <ul>
+      <li>The controller's own torque clamps already cover these loads.</li>
+      <li>The calibration routines clamp J1 and J2 at 12 N·m, below the 14–17 N·m needed. Raise those before measuring the payload (<code>arm payload --mass 2.27</code>).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Sources</h2>
+    <ul>
+      <li><a href="https://www.robotshop.com/products/myactuator-rmd-x4-p36-36-e-bldc-actuator-361-planetary-reduction-ethercat">RobotShop: RMD-X4-P36-36-E</a> (rated 10.5 N·m, peak 34 N·m)</li>
+      <li><a href="https://openelab.io/products/myactuator-rmd-x4-p36-36-e-l">OpenELAB: RMD-X4-P36-36-E-L</a> (rated 10.5 N·m, peak 30 N·m)</li>
+      <li><a href="https://www.robotshop.com/products/myactuator-rmd-x4-p12-10-e-bldc-actuator-121-planetary-reduction">RobotShop: RMD-X4-P12-10-E</a> (rated 4 N·m, peak 10 N·m)</li>
+      <li><a href="https://www.robotshop.com/products/myactuator-rmd-x-series-bldc-actuator-201-planetary-reduction-ethercat-communication-60-nm-peak-torque">RobotShop: RMD-X6-P20-60-E</a> (rated 20 N·m, peak 60 N·m)</li>
+      <li><a href="https://openelab.io/products/myactuator-rmd-x6-p20-actuator">OpenELAB: RMD-X6-P20-60-E</a></li>
+    </ul>
+  </section>
+
+  <footer>Computed 2026-11-27 from the arm01 CAD model. An earlier version of this page assumed the gripper stayed on with the weight 15–25 cm out to the side and showed several joints over their rating; that is not the planned setup.</footer>
+</main>

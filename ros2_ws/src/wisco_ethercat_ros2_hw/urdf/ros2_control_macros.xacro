@@ -38,6 +38,14 @@
     </xacro:if>
   </xacro:macro>
 
+  <!-- extra drive state, e.g. voltage and temperatures (TxPDO 0x1A02) -->
+  <xacro:macro name="state_interfaces" params="names">
+    <xacro:if value="${len(names) &gt; 0}">
+      <state_interface name="${names[0]}"/>
+      <xacro:state_interfaces names="${names[1:]}"/>
+    </xacro:if>
+  </xacro:macro>
+
   <!-- ==================== MACROS: ros2_control joints ==================== -->
   <!-- One drive on the ring. Bus position and slave config come from the
        manifest, so the joint-to-drive mapping is whatever config/joints.yaml
@@ -53,6 +61,7 @@
         <state_interface name="effort"/>
         <state_interface name="status_word"/>
         <state_interface name="mode_of_operation"/>
+        <xacro:state_interfaces names="${j.get('state_interfaces', [])}"/>
         <ec_module name="drive_${j['position']}">
           <plugin>ethercat_generic_plugins/EcCiA402Drive</plugin>
           <param name="alias">0</param>

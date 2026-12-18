@@ -28,7 +28,6 @@ WATCHDOG_S = 0.050
 
 @dataclass
 class LawOutput:
-    """One cycle of the control law: applied mode, position target, torque, and what limited it."""
     mode: str                 # 'P' or 'T' actually applied
     q_target: np.ndarray      # Mode P position target
     tau: np.ndarray           # Mode P: torque offset; Mode T: target torque
@@ -52,20 +51,44 @@ def payload_gravity(model, q, payload, frame: Optional[str] = None) -> np.ndarra
     return Jp.T @ np.array([0.0, 0.0, 9.81 * float(payload[0])])
 
 
+KEEP_OUT_TOLERANCE = 0.035   # rad (2 deg); mirrors kKeepOutTolerance in arm_law.hpp
+
+
+def apply_keep_out(zones, q, q_d):
+    """Project targets out of the keep-out zones (mirrors arm_law.hpp apply_keep_out).
+
+    zones: (joint, gate, lower, upper, gate_min) tuples: while q[gate] < gate_min,
+    q[joint] must stay in [lower, upper]. The measured state picks the side: a joint
+    already out of its band holds the gate at gate_min, otherwise the joint is held in
+    its band. Returns (q_d, hit)."""
+    q_d = np.array(q_d, float)
+    hit = False
+    for joint, gate, lower, upper, gate_min in zones:
+        if lower <= q_d[joint] <= upper or q_d[gate] >= gate_min:
+            continue
+        hit = True
+        if q[joint] < lower - KEEP_OUT_TOLERANCE or q[joint] > upper + KEEP_OUT_TOLERANCE:
+            q_d[gate] = gate_min
+        else:
+            q_d[joint] = min(max(q_d[joint], lower), upper)
+    return q_d, hit
+
+
 class ControlLaw:
 
-    """Python twin of the C++ ArmController law, used by the simulated arm and the parity tests."""
     def __init__(self, model, max_torque, max_vel, soft_lower, soft_upper, kd_fallback,
-                 soft_margin=0.05):
-        """Model and per-joint limits: torque, speed, soft limits and the fallback damping."""
+                 soft_margin=0.05, keep_out=()):
         self.model = model
+        self.keep_out = tuple(keep_out)
         self.max_torque = np.asarray(max_torque, float)
         self.max_vel = np.asarray(max_vel, float)
         self.lower = np.asarray(soft_lower, float)
         self.upper = np.asarray(soft_upper, float)
         self.kd_fallback = np.asarray(kd_fallback, float)
         self.margin = soft_margin
-        self.limit_stiffness = 4.0 * self.max_torque / max(soft_margin, 1e-3)
+        # 10 x max_torque per rad; mirrors arm_law.hpp (80 x rattled and went unstable
+        # on arm01 when pushed into, 2026-11-27)
+        self.limit_stiffness = 0.5 * self.max_torque / max(soft_margin, 1e-3)
         self.payload = None       # (kg, x, y, z) in tool0, sticky across commands
 
     def gravity(self, q) -> np.ndarray:
@@ -76,8 +99,6 @@ class ControlLaw:
         return g
 
     def compute(self, cmd: Optional[Command], age_s: float, q, qd, last_mode: str) -> LawOutput:
-        """Mode P or T output for a command of age `age_s`; falls back to gravity compensation + damping when stale.
-        """
         n = len(q)
         q = np.asarray(q, float)
         qd = np.asarray(qd, float)
@@ -98,12 +119,18 @@ class ControlLaw:
         qd_d = np.asarray(cmd.qd if cmd.qd is not None else zeros, float)
         tau_ff = np.asarray(cmd.tau_ff if cmd.tau_ff is not None else zeros, float)
         fgain = getattr(cmd, 'friction_ff_gain', 1.0)
-        ff = (g + fgain * self.model.friction(qd_d if cmd.mode == 'P' else qd)) if cmd.gravity_ff else zeros
+        ff = (g + fgain * self.model.friction(qd_d if cmd.mode == 'P' else qd, g=g)) if cmd.gravity_ff else zeros
 
         # soft limits: never command a target outside them
         limit_hit = bool(np.any(q_d < self.lower) or np.any(q_d > self.upper))
         if not cmd.ignore_soft_limits:
             q_d = np.clip(q_d, self.lower, self.upper)
+        # self-collision keep-outs, enforced even with ignore_soft_limits
+        held, hit = apply_keep_out(self.keep_out, q, q_d)
+        if hit:
+            limit_hit = True
+            qd_d = np.where(held != q_d, 0.0, qd_d)   # held targets: no velocity toward the zone
+            q_d = held
         # velocity clamp on the target rate
         qd_d = np.clip(qd_d, -self.max_vel, self.max_vel)
 
@@ -128,7 +155,10 @@ class ControlLaw:
         return LawOutput('T', q.copy(), tau, clamped, limit_hit, False)
 
     def _clamp(self, tau, clamp):
-        """Clip torques to the joint limit (and an optional command clamp); returns whether anything was clipped."""
-        limit = self.max_torque if clamp is None else np.minimum(self.max_torque, clamp)
+        limit = self.max_torque
+        if clamp is not None:
+            # NaN entries = not set (as arm_law.hpp): the joint keeps max_torque
+            c = np.broadcast_to(np.asarray(clamp, float), limit.shape)
+            limit = np.where(np.isfinite(c), np.minimum(limit, np.abs(np.nan_to_num(c))), limit)
         out = np.clip(tau, -limit, limit)
         return out, bool(np.any(out != tau))

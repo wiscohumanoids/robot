@@ -19,8 +19,12 @@ controllers, drive configuration and the calibration toolkit that act on it live
 | `urdf/bench01.urdf` | the single-actuator bench rig: one actuator with a lever on its output |
 | `meshes/` | visual and collision meshes |
 | `config/arm01.yaml`, `config/bench01.yaml` | joint configs: bus order, motor models, directions, gains, home pose, limits, calibration fixtures |
-| `calibration/<arm>/<date>_v<N>.yaml` | calibration versions, append-only, written by the calibration stages (bench results per actuator serial under `calibration/bench01/<serial>/`). `arm01/2026-11-15_v1.yaml` is the first resting-pose reference recorded on the physical arm |
+| `calibration/<arm>/<date>_v<N>.yaml` | calibration versions, append-only, written by the calibration stages (bench results per actuator serial under `calibration/bench01/<serial>/`). `arm01/2026-11-15_v1.yaml` is the first resting-pose reference recorded on the physical arm; v16–v26 come from the bench work in `li21rich/humanoid_embedded_control` (v2–v15 were not kept there), and v26 is the one in use |
 | `cad/` | CAD import tool, the export's capture pose and contact angles (checked against the URDF by the tests, used by stop zeroing) and the frame-convention ledger |
+| `config/arm01_show.yaml` | show poses and gripper stops for `arm show` |
+| `payloads/<arm>/<name>.yaml` | loads measured by `arm payload` (`5lb.yaml`: the 5 lb test load) |
+| `records/` | bench records: calibration angles, torque summaries, the 5 lb torque check |
+| [`ROADMAP.md`](ROADMAP.md) | what comes next, phase by phase: timing, PACE, sim parity and payload estimate, RL policy, Quest teleop |
 
 The IK benchmark and workspace map (`wisco_ethercat_ros2_hw/tools/ik_benchmark.py`, `workspace_map.py`) write their
 reports to `build/analysis/`; rerun them when the model or joint limits change.
@@ -29,13 +33,16 @@ reports to `build/analysis/`; rerun them when the model or joint limits change.
 
 ```bash
 ros2 launch wisco_ethercat_ros2_hw arm01.launch.py use_mock_hardware:=true     # no drives
-ros2 launch wisco_ethercat_ros2_hw arm01.launch.py                             # on the drives, motors disabled
-ros2 launch wisco_ethercat_ros2_hw arm01.launch.py enable_motion:=true         # powered holding (needs a reference)
+ros2 launch wisco_ethercat_ros2_hw arm01.launch.py enable_motion:=false        # on the drives, motors disabled
+ros2 launch wisco_ethercat_ros2_hw arm01.launch.py                             # powered: moves to rest, then arm node
 ```
-The launch loads the newest calibration version and runs `ArmController` at 100 Hz (`update_rate`). Motors stay
-disabled unless `enable_motion:=true`; then the controller holds the position it reads at startup. It never moves to
-the zero or home pose on its own. On real drives the launch refuses to enable motion without a usable calibration,
-or if the joint table changed since it was written (its `joint_config_hash`); record a new reference then.
+The launch loads the newest calibration version and runs `ArmController` at 1 kHz (`update_rate`), every command in
+drive MIT mode (mode 5). **Motion is enabled by default**: the arm first moves to its hanging rest pose
+(`go_to_rest:=false` skips that) and `arm node` takes ownership. Use `enable_motion:=false` for feedback only, e.g.
+on new hardware. Never stop the launch with the arm away from rest: the drives disable and the arm drops (run
+`arm rest` first). On real drives the launch refuses to enable motion without a usable calibration, or if the joint
+table changed since it was written (its `joint_config_hash`): after an `arm01.yaml` edit, re-stamp the versions you
+still use. On the RK3588: [`infra/rk3588/arm01_bringup.md`](../../infra/rk3588/arm01_bringup.md).
 
 ## First-time calibration
 

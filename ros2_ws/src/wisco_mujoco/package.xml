@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>wisco_mujoco</name>
+  <version>0.0.0</version>
+  <description>MuJoCo sim of arm01 and Quest teleop scaffold (IK from arm_stack, optional mirror to the real arm's CSP stream). Does not modify wisco_ethercat_ros2_hw or ethercat_driver_ros2.</description>
+  <maintainer email="lilrichardh@gmail.com">richard</maintainer>
+  <license>TODO: License declaration</license>
+
+  <exec_depend>wisco_ethercat_ros2_hw</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>pinocchio</exec_depend>
+  <!-- mujoco: not in rosdep; `python3 -m pip install mujoco` (see README) -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

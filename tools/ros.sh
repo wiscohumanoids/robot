@@ -13,7 +13,8 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 COMPOSE=(docker compose -f "$ROOT/infra/docker/compose.yaml")
-in_ros() { docker exec -i hsim-ros bash -lc "source /opt/ros/jazzy/setup.bash; cd /hsim/ros2_ws; $*"; }
+# COLCON_DEFAULTS_FILE skips the vendored EtherCAT driver (needs the IgH master); also set in the image
+in_ros() { docker exec -i hsim-ros bash -lc "source /opt/ros/jazzy/setup.bash; export COLCON_DEFAULTS_FILE=/hsim/ros2_ws/colcon_defaults_container.yaml; cd /hsim/ros2_ws; $*"; }
 
 case "${1:-}" in
   up)    "${COMPOSE[@]}" up -d --build ;;

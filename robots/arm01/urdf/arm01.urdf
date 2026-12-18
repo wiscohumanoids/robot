@@ -296,7 +296,7 @@ Geometry   visual = collision = the link's STL.
     <child link="link1" />
     <origin xyz="-0.000156330126 -0.188873205 -0.0333247018" rpy="2.0943951 4.98352458e-15 -3.14159265" />
     <axis xyz="0 0 1" />
-    <limit lower="-1.5707963267948966" upper="3.141592653589793" effort="20" velocity="16.022122533307947" />
+    <limit lower="-1.0471975511965976" upper="4.1887902047863905" effort="20" velocity="16.022122533307947" />
   </joint>
   <joint name="shoulder_roll" type="revolute">
     <parent link="link1" />
@@ -368,4 +368,18 @@ Geometry   visual = collision = the link's STL.
     <origin xyz="6.0429933e-05 0.162726218 0.0283422283" rpy="-1.57205658 1.37740818e-06 0.00109296135" />
   </joint>
   <link name="tool0" />
+  <!-- Gripper drive (X4-10, bus position 7): its output angle, rad; the rail / crank to
+       finger width is not modelled yet. Added by hand, not by the CAD export
+       (robots/arm01/cad/import_full_assembly.py): re-add after a re-export. Not an arm joint:
+       arm_stack and the ArmController lock it at 0 and merge gripper_link (massless here;
+       the gravity refit puts the mounted gripper's mass on link7). Limits are
+       placeholders until the travel is measured. -->
+  <joint name="gripper" type="revolute">
+    <parent link="flange" />
+    <child link="gripper_link" />
+    <origin xyz="0 0 0" rpy="0 0 0" />
+    <axis xyz="0 0 1" />
+    <limit lower="-3.14159" upper="3.14159" effort="4" velocity="24.9" />
+  </joint>
+  <link name="gripper_link" />
 </robot>

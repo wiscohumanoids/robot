@@ -98,6 +98,7 @@ std::vector<hardware_interface::CommandInterface> MockEthercatSystem::export_com
     out.emplace_back(j, "effort", &c.effort);
     if (slaves_[i].params().supports_torque_offset) {
       out.emplace_back(j, "torque_offset", &c.torque_offset);
+      out.emplace_back(j, "velocity_offset", &c.velocity_offset);
     }
     out.emplace_back(j, "mode_of_operation", &c.mode_of_operation);
     out.emplace_back(j, "reset_fault", &c.reset_fault);

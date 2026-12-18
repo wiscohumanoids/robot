@@ -1,0 +1,144 @@
+=== 20:39-20:47 | No weight (rod only), no payload in the controller
+    Indicator repeatability test (arm repeat --indicators --approach both). Logged before the cap column existed.
+/home/richard/arm_logs/torques_20261130_203908.csv: 516.0 s, 129009 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       2.87    463.3      89.7        0.0          -         0.39
+J2  shoulder_roll        3.99    369.4      40.5        0.0          -         0.49
+J3  shoulder_yaw         3.08    201.5     -14.6        0.0          -         0.35
+J4  elbow                3.01     80.6      58.9        0.0          -         0.81
+J5  forearm_yaw          3.05    417.8      32.2        0.0          -         0.60
+J6  wrist_pitch          1.60    416.0     -12.4        0.0          -         4.54
+J7  wrist_yaw            1.17    415.3       1.3        0.0          -         6.15
+
+=== 20:50-20:56 | 5 lb (2.27 kg), told 3.1 kg
+    Indicator repeat test with the weight; goto lateral raise (J2 stalled at 57 of 95 deg: the 60 Nm cap was over the drive's 3000 per-mille limit); half-ROM joint test, which hit something on J1 after 4 s.
+/home/richard/arm_logs/torques_20261130_205044.csv: 319.5 s, 79870 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch      12.13    167.9     151.5        0.0         55        10.09
+J2  shoulder_roll       12.29    164.3      56.0        0.0         55        37.96
+J3  shoulder_yaw         5.35     22.3     -12.2        0.0         54         0.33
+J4  elbow               10.29    168.0       0.3        0.0         49         0.81
+J5  forearm_yaw          4.44      8.6      41.2        0.0         44         0.68
+J6  wrist_pitch          2.65    164.3       2.9        0.0         70         4.19
+J7  wrist_yaw            2.60      7.9      46.8        0.0        104         8.14
+
+=== 21:00-21:05 | 5 lb (2.27 kg), told 3.1 kg
+    Caps now 90 % of peak. Goto lateral raise: the rod hit the wall near J2 80 deg, J6 was pushed to its -35 deg stop and held at its 9 Nm cap until it faulted.
+/home/richard/arm_logs/torques_20261130_210037.csv: 234.6 s, 58580 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       3.73     63.5      90.4        0.0         13         0.41
+J2  shoulder_roll       32.52     60.7      87.1        3.4         60         1.10
+J3  shoulder_yaw         2.18    226.5       0.1        0.0          8         0.15
+J4  elbow                5.63     63.5      -0.2        0.0         18         0.37
+J5  forearm_yaw          2.31    167.7       0.2        0.0          8         0.32
+J6  wrist_pitch          9.20     61.2     -28.6      175.1        102        13.00
+J7  wrist_yaw            1.59     63.5      -6.5        0.0         18         5.47
+
+=== 21:07-21:12 | 5 lb (2.27 kg), told 3.1 kg
+    Full-ROM joint test of all 7 joints from the lateral raise (J2 95 deg), 1.0 rad/s.
+/home/richard/arm_logs/torques_20261130_210740.csv: 202.4 s, 50586 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       8.60     74.9     175.2        0.0         16         0.88
+J2  shoulder_roll       19.65     51.3      84.6        0.0         36         1.46
+J3  shoulder_yaw        10.54    123.5       0.0        0.0         34         0.90
+J4  elbow               10.03    107.3       0.0        0.0         33         0.84
+J5  forearm_yaw          3.27    153.9       0.0        0.0         11         0.92
+J6  wrist_pitch          3.94    140.1      10.7        0.0         44         6.52
+J7  wrist_yaw            3.31    107.2      -1.1        0.0         37         3.03
+
+=== 21:13-21:15 | 5 lb (2.27 kg), told 3.1 kg
+    Same full-ROM joint test from the lateral raise, second run.
+/home/richard/arm_logs/torques_20261130_211309.csv: 124.1 s, 31021 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       8.52     78.7      90.0        0.0         16         0.88
+J2  shoulder_roll       20.53     18.4      77.4        0.1         38         1.53
+J3  shoulder_yaw        10.26     75.1       0.1        0.0         34         0.82
+J4  elbow                8.91     63.3       0.0        0.0         29         0.83
+J5  forearm_yaw          2.70    101.6       0.0        0.0          9         0.87
+J6  wrist_pitch          3.78     95.0       0.6        0.0         42         6.29
+J7  wrist_yaw            3.32     63.7      -0.5        0.0         37         4.54
+
+=== 21:16 | 5 lb (2.27 kg), told 3.1 kg
+    Holding the lateral raise (J2 95 deg) for 25 s.
+/home/richard/arm_logs/torques_20261130_211600.csv: 25.2 s, 6302 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       0.40     19.3      90.1        0.0          1         0.01
+J2  shoulder_roll       16.64      0.8      94.8        0.0         31         0.01
+J3  shoulder_yaw         1.08      3.1       0.0        0.0          4         0.01
+J4  elbow                0.82     21.5       0.2        0.0          3         0.02
+J5  forearm_yaw          1.14     21.1       0.0        0.0          4         0.02
+J6  wrist_pitch          3.28     18.0      -0.8        0.0         36         0.11
+J7  wrist_yaw            0.57      7.9      -0.8        0.0          6         0.17
+
+=== 21:21-21:24 | 5 lb (2.27 kg), told 3.1 kg
+    Worst-case poses, held 5 s each: lateral raise; lateral raise with J5 at 89 deg; arm out (J1 179, J2 21 deg); then rest.
+/home/richard/arm_logs/torques_20261130_212113.csv: 160.7 s, 40104 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch      17.94     49.7     170.1        0.0         33         1.97
+J2  shoulder_roll       20.31     10.2      82.8        0.0         38         4.21
+J3  shoulder_yaw         1.46     81.9      -0.0        0.0          5         0.07
+J4  elbow                9.99     65.5       0.8        0.0         33         0.34
+J5  forearm_yaw          1.37     43.2      89.6        0.0          4         0.34
+J6  wrist_pitch          2.78     10.7      -1.1        0.0         31         7.30
+J7  wrist_yaw            3.03     46.8       2.3        0.0         34         2.82
+
+=== 21:31-21:39 | 7.5 lb (3.4 kg), told 3.4 kg
+    J7 full ROM at 0.5 rad/s twice (old speed stop fired at 20 and 88 deg); J1 +-25 deg at 0.5 rad/s twice.
+/home/richard/arm_logs/torques_20261130_213144.csv: 456.2 s, 114021 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       9.62    117.3      66.4        0.0         18         0.71
+J2  shoulder_roll        1.84     17.1       5.3        0.0          3         0.20
+J3  shoulder_yaw         0.95      6.9      -0.0        0.0          3         0.10
+J4  elbow                5.51    118.1       3.0        0.0         18         0.34
+J5  forearm_yaw          0.79    109.9       0.1        0.0          3         0.16
+J6  wrist_pitch          0.49      8.2      -0.3        0.0          5         0.21
+J7  wrist_yaw            6.35    103.3      69.9        3.2         71         5.43
+
+=== 21:42-21:44 | 7.5 lb (3.4 kg), told 3.4 kg
+    J7 full ROM at 1.3 rad/s (second try; old speed stop fired at -39 deg).
+/home/richard/arm_logs/torques_20261130_214156.csv: 137.8 s, 34456 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch       3.67     12.7      90.0        0.0          7         0.49
+J2  shoulder_roll        0.78     20.6       5.7        0.0          1         0.13
+J3  shoulder_yaw         1.00     28.8       0.0        0.0          3         0.11
+J4  elbow                4.29     15.5       3.1        0.0         14         0.35
+J5  forearm_yaw          0.79     14.4       0.0        0.0          3         0.12
+J6  wrist_pitch          0.87     11.4      -1.9        0.0         10         1.43
+J7  wrist_yaw            6.65     11.7      63.3        0.9         74         9.03
+
+=== 21:50-21:55 | 7.5 lb (3.4 kg), told 3.4 kg
+    New speed stop. J7 full ROM both ways at 1.0 rad/s; J2-J7 full ROM at 1.0 rad/s; J1 +-25 deg.
+/home/richard/arm_logs/torques_20261130_215030.csv: 245.2 s, 61296 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch      10.39    154.3      90.0        0.0         19         1.21
+J2  shoulder_roll       24.36    127.0     112.4        0.8         45         1.50
+J3  shoulder_yaw         1.89    133.1       0.0        0.0          6         0.84
+J4  elbow               14.53    151.1      91.4        2.6         47         0.88
+J5  forearm_yaw          1.40    204.0       0.1        0.0          5         0.90
+J6  wrist_pitch          4.34    133.0       0.2        0.8         48         4.99
+J7  wrist_yaw            6.48      6.6      77.4       18.5         72        14.23
+
+=== 22:01-22:03 | 10 lb (4.54 kg), told 6.2 kg, centre 100 mm from J7 axis
+    J2-J6 full ROM at 1.0 rad/s; J7 0 -> +87 deg; J2 to 20 deg; J1 90 -> 237 deg.
+/home/richard/arm_logs/torques_20261130_220125.csv: 117.3 s, 29326 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch      24.38     75.7     196.7        1.1         45         1.26
+J2  shoulder_roll       27.33     10.3      92.2        2.1         51         1.65
+J3  shoulder_yaw         2.29     10.1       0.0        0.0          7         0.89
+J4  elbow               17.20     35.2     108.5        7.4         56         0.90
+J5  forearm_yaw          1.59     48.8     -77.1        0.0          5         0.91
+J6  wrist_pitch          5.06     16.3       2.2        2.3         56         4.90
+J7  wrist_yaw            7.69     62.5      73.0        7.3         85         8.36
+
+=== 22:06-22:08 | 10 lb (4.54 kg), told 6.2 kg, centre 100 mm from J7 axis
+    J2-J6 full ROM at 1.0 rad/s; J7 0 -> +87 deg; J2 to 20 deg; J1 90 -> -57 deg.
+/home/richard/arm_logs/torques_20261130_220603.csv: 98.5 s, 24616 cycles, Mode P 100 % / T 0 %
+ J  joint             peak |tau|   at s   at q deg   >rated s   max %cap   max |err| deg
+J1  shoulder_pitch      23.86     79.9      -9.1        0.9         44         0.99
+J2  shoulder_roll       29.19     12.7      97.7        2.0         54         1.74
+J3  shoulder_yaw         2.71     18.8       0.0        0.0          9         0.85
+J4  elbow               17.13     37.3     101.3        7.4         56         0.89
+J5  forearm_yaw          2.61     66.5       0.4        0.0          9         0.93
+J6  wrist_pitch          5.27     18.7       1.0        2.4         59         8.26
+J7  wrist_yaw            7.86     64.8      69.6        8.1         87         8.64
+

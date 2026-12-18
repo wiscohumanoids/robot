@@ -1,4 +1,4 @@
-"""Sim backend behind the ArmClient API: every procedure can be rehearsed on it before hardware.
+"""Sim backend behind the ArmClient API (spec: Phase 0).
 
 The plant is the URDF with known, injectable errors, so every procedure can be
 checked for recovering them:
@@ -27,7 +27,7 @@ import pinocchio as pin
 
 from ..config import ArmConfig
 from ..control.law import ControlLaw, WATCHDOG_S
-from ..hw.client import ArmClient, Command, JointState, Payload
+from ..hw.client import ArmClient, Command, JointState, Payload, with_procedure_clamp
 from ..model.robot import ArmModel
 from ..units import Units
 
@@ -60,7 +60,6 @@ class SimErrors:
 
     @staticmethod
     def random(n: int, seed: int = 0, scale: float = 1.0) -> 'SimErrors':
-        """Random errors of every kind at typical sizes, times `scale`."""
         r = np.random.default_rng(seed)
         return SimErrors(
             zero_offsets_rad=r.uniform(-1, 1, n) * math.radians(5) * scale,
@@ -86,13 +85,9 @@ ARMATURE = {'x6_60': 0.03, 'x4_36': 0.012, 'x4_10': 0.004}  # kg m^2 at the outp
 
 class SimArm(ArmClient):
 
-    """ArmClient on a simulated arm: the same control law, with known zero, Kt, mass, friction, delay and compliance
-    errors.
-    """
     def __init__(self, arm: ArmConfig, calibration: Dict, errors: Optional[SimErrors] = None,
                  dt: float = 0.001, substeps: int = 2, q0: Optional[np.ndarray] = None,
                  seed: int = 0, mocap_enabled: bool = True):
-        """Build the simulated arm and its truth model from the joint config, calibration and errors."""
         self.arm = arm
         self.names = arm.names
         self.n = arm.n
@@ -168,7 +163,6 @@ class SimArm(ArmClient):
 
     # ------------------------------------------------------------------ RT side
     def reload_calibration(self, calibration: Dict):
-        """Use a new calibration (as the controller would after a restart)."""
         self.calibration = calibration
         self.units = Units(self.arm, calibration)
         self.model = ArmModel(self.arm.urdf, self.arm.names, home=self.arm.home)
@@ -182,20 +176,25 @@ class SimArm(ArmClient):
                 lower[i] = lo
             if hi is not None:
                 upper[i] = hi
-        self.law = ControlLaw(self.model, [j.max_torque_nm for j in self.arm.joints],
-                              [j.max_vel_rad_s for j in self.arm.joints], lower, upper,
-                              kd_fallback=[max(j.kd, 0.2) for j in self.arm.joints])
+        # the RT clamps, as the ArmController gets them (procedure commands carry their own)
+        self.law = ControlLaw(self.model, [j.rt_max_torque_nm for j in self.arm.joints],
+                              [j.rt_max_vel_rad_s for j in self.arm.joints], lower, upper,
+                              kd_fallback=[max(j.kd, 0.2) for j in self.arm.joints],
+                              keep_out=self.arm.keep_out)
+        m = [j.csp_torque_margin_nm for j in self.arm.joints]
+        self.csp_margin = None if any(v is None for v in m) else np.array(m, float)
+        self.csp_yield_rad = 0.05          # ArmController defaults
+        self.csp_recover_speed = 0.5
+        self._recovering = np.zeros(self.n, bool)
 
     # ------------------------------------------------------------------ sensors
     def _encoder_counts(self) -> np.ndarray:
-        """Raw encoder counts from the true angle, zero error, deflection and thermal drift."""
         drift = self.thermal * (1 - math.exp(-(self.t - self.power_on_t) / self.err.thermal_tau_s))
         motor = self.q + self.deflection
         return np.round(self.dir_true * (motor + self.true_zero + drift) * self.units.counts_per_rad
                         * self.counts_scale)
 
     def _measured(self):
-        """What the drives report: counts, calibrated angle and speed, raw and converted torque."""
         counts = self._encoder_counts()
         # what the host computes with its configured direction and zero offsets
         q = self.dir_cfg * counts / self.units.counts_per_rad - self.units.zero
@@ -209,7 +208,6 @@ class SimArm(ArmClient):
         return counts, q, qd, permille, tau
 
     def state(self) -> JointState:
-        """The measured state as a JointState."""
         counts, q, qd, permille, tau = self._measured()
         return JointState(t=self.t, q=q, qd=qd, tau=tau, raw_counts=counts, raw_permille=permille,
                           status=np.full(self.n, 0x1237), mode=self.mode,
@@ -218,22 +216,22 @@ class SimArm(ArmClient):
 
     # ------------------------------------------------------------------ commands
     def send(self, cmd: Command) -> None:
-        """Accept a command (and log a mode switch)."""
+        cmd = with_procedure_clamp(cmd, self.arm)
+        if cmd.payload is not None:       # what the controller now holds (motion.accel_torque)
+            self.accel_ff_payload = tuple(float(x) for x in cmd.payload) if cmd.payload[0] > 0 else None
         if cmd.mode != self.mode:
             self.events.append({'t': self.t, 'event': 'mode_switch', 'from': self.mode, 'to': cmd.mode})
         self.cmd = cmd
         self.cmd_t = self.t
 
     def step(self, seconds: float = 0.0) -> JointState:
-        """Run control cycles for `seconds`."""
         cycles = max(1, int(round(seconds / self.dt)))
         for _ in range(cycles):
             self._cycle()
         return self.state()
 
     def _cycle(self):
-        """One control cycle: the control law on the measured state, then integrate the dynamics."""
-        _, q_meas, qd_meas, _, _ = self._measured()
+        _, q_meas, qd_meas, _, tau_meas = self._measured()
         age = self.t - self.cmd_t if self.cmd is not None else 1e9
         out = self.law.compute(self.cmd, age, q_meas, qd_meas, self.mode)
         if out.fallback and not (self._last_out and self._last_out.fallback):
@@ -243,24 +241,45 @@ class SimArm(ArmClient):
                 self.events.append({'t': self.t, 'event': 'limit_hit'})
         # bumpless CSP, as in ArmController::update: the target moves at most
         # max_velocity per cycle and restarts from the actual position on entry
+        # CSP contact backstop (as ArmController): joints with no clamp in the command
+        cc = None if self.cmd is None or self.cmd.torque_clamp is None or out.fallback else \
+            np.broadcast_to(np.asarray(self.cmd.torque_clamp, float), (self.n,))
+        backstop = np.zeros(self.n, bool)
+        if self.csp_margin is not None and out.mode == 'P':
+            backstop = np.ones(self.n, bool) if cc is None else ~np.isfinite(cc)
         if out.mode == 'P':
             if self.mode != 'P' or self._q_target_prev is None:
                 self._q_target_prev = q_meas.copy()
-            step = self.law.max_vel * self.dt
-            self._q_target_prev = self._q_target_prev + np.clip(out.q_target - self._q_target_prev,
-                                                                -step, step)
-            out.q_target = self._q_target_prev.copy()
+            vlim = np.where(backstop & self._recovering, np.minimum(self.law.max_vel, self.csp_recover_speed),
+                            self.law.max_vel)
+            step = vlim * self.dt
+            goal = out.q_target
+            target = self._q_target_prev + np.clip(goal - self._q_target_prev, -step, step)
+            # give way: at the cap and pushed more than csp_yield_rad off the target,
+            # the target follows (lag alone in free motion is not a collision)
+            lo, hi = q_meas - self.csp_yield_rad, q_meas + self.csp_yield_rad
+            cap = np.minimum(self.law.max_torque, np.abs(out.tau) + (self.csp_margin if self.csp_margin is not None else 0.0))
+            at_cap = np.abs(tau_meas) >= 0.8 * cap
+            out_of = backstop & at_cap & ((target < lo) | (target > hi))
+            target = np.where(out_of, np.clip(target, lo, hi), target)
+            self._recovering = np.where(out_of, True, self._recovering & backstop & (target != goal))
+            self._q_target_prev = target
+            out.q_target = target.copy()
         else:
             self._q_target_prev = None
+            self._recovering[:] = False
         self.mode = out.mode
         self._last_out = out
         # drive-side values (sent over the bus, then delayed)
         target_counts = self.units.rad_to_counts(out.q_target)
         tau_permille = self.units.nm_to_permille(out.tau)
-        # 0x6072 follows the command's clamp; the fallback uses the configured max
-        clamp = self.law.max_torque
-        if self.cmd is not None and self.cmd.torque_clamp is not None and not out.fallback:
-            clamp = np.minimum(clamp, self.cmd.torque_clamp)
+        # 0x6072 follows the command's clamp; the fallback uses the configured max.
+        # Backstopped joints get |feedforward| + csp_torque_margin.
+        clamp = self.law.max_torque.copy()
+        if cc is not None:
+            clamp = np.where(np.isfinite(cc), np.minimum(clamp, np.abs(np.nan_to_num(cc))), clamp)
+        if np.any(backstop):
+            clamp = np.where(backstop, np.minimum(clamp, np.abs(out.tau) + self.csp_margin), clamp)
         self.queue.append((out.mode, target_counts, tau_permille, clamp))
         applied = self.queue.popleft()
         if applied is None:
@@ -296,7 +315,6 @@ class SimArm(ArmClient):
         return stribeck * np.tanh(qd / eps) + self.viscous * qd
 
     def _integrate(self, tau_motor, h):
-        """Integrate the joint dynamics with drive torque, gravity, friction, compliance and stops."""
         q, qd = self.q, self.qd
         # transmission: backlash + compliance as a quasi-static deflection
         k = self.stiffness
@@ -382,7 +400,6 @@ class SimArm(ArmClient):
         return self.tau_ext
 
     def place_in_jig(self, q_jig: np.ndarray) -> None:
-        """Seat the arm in the jig (with reseat scatter), at rest."""
         self.q = np.array(q_jig, float) + self.rng.normal(0, self.err.jig_reseat_sigma_rad, self.n)
         self.qd = np.zeros(self.n)
         self.tau_drive = np.zeros(self.n)
@@ -404,11 +421,9 @@ class SimArm(ArmClient):
         return self.state()
 
     def drive_gains(self):
-        """The drives' own loop gains."""
         return self.drive_kp.copy(), self.drive_kd.copy()
 
     def set_drive_gains(self, kp_scale: np.ndarray, kd_scale: np.ndarray) -> None:
-        """Scale the drives' loop gains."""
         self.drive_kp = self.drive_kp0 * np.asarray(kp_scale, float)
         self.drive_kd = self.drive_kd0 * np.asarray(kd_scale, float)
 
@@ -424,11 +439,9 @@ class SimArm(ArmClient):
         self.deflection = elastic + 0.5 * self.backlash * np.tanh(self.tau_drive / 0.05)
 
     def mocap(self):
-        """Simulated mocap, if enabled."""
         return SimMocap(self) if self.mocap_enabled else None
 
     def time_since_power_on(self) -> float:
-        """Seconds since power-on."""
         return self.t - self.power_on_t
 
     def true_joint_angles(self) -> np.ndarray:
@@ -445,7 +458,6 @@ class SimMocap:
 
     def __init__(self, sim: SimArm, base_in_mocap: Optional[pin.SE3] = None,
                  marker_in_flange: Optional[pin.SE3] = None, frame: str = 'flange'):
-        """Simulated mocap of a marker on the flange, with unknown base and marker poses."""
         self.sim = sim
         r = np.random.default_rng(1234)
         self.base_in_mocap = base_in_mocap or pin.SE3(pin.exp3(r.normal(0, 0.3, 3)), r.normal(0, 0.5, 3))
@@ -466,10 +478,8 @@ class SimMocap:
         return out
 
     def static_noise_3sigma_m(self, samples: int = 600) -> float:
-        """3-sigma position noise."""
         p = np.array([self.marker_pose().translation for _ in range(samples)])
         return float(3 * np.max(p.std(axis=0)))
 
     def length_bar_error_m(self, length: float = 0.5) -> float:
-        """Expected length-bar error."""
         return abs(length * self.length_bar_scale_error) + math.sqrt(2) * self.sigma

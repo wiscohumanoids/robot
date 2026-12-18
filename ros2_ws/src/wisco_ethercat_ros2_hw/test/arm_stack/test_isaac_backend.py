@@ -16,6 +16,8 @@ import types
 import numpy as np
 import pytest
 
+pytest.skip('Isaac Lab backend disabled (commented out in arm_stack/pace/backend.py)', allow_module_level=True)
+
 from arm_stack.pace import isaac_backend as ib
 from arm_stack.pace.backend import PARAMS, IsaacLabBackend, JointLog, JointReplayBackend
 from arm_stack.pace.isaac_cfg import DRIVEN_JOINTS, MIMIC_JOINTS, URDF_PATH, prepare_urdf_for_isaac

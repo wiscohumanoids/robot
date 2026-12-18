@@ -82,6 +82,74 @@ def random_poses(model: ArmModel, count: int, rng, margin=10 * DEG, spread=1.0) 
     return rng.uniform(mid - half, mid + half, (count, model.n))
 
 
+def clear_of_keep_out(zones, q, margin=5 * DEG) -> bool:
+    """True if q is at least `margin` away from every keep-out zone (ArmConfig.keep_out),
+    so a pose the control law would hold short is never chosen as a measurement pose."""
+    for joint, gate, lower, upper, gate_min in zones:
+        if q[gate] < gate_min + margin and not (lower + margin <= q[joint] <= upper - margin):
+            return False
+    return True
+
+
+KEEP_OUT_ROUTE_MARGIN = 3 * DEG   # past the law's 2 deg side-picking tolerance
+
+
+def keep_out_route(zones, q0, q1, margin=KEEP_OUT_ROUTE_MARGIN, samples=200):
+    """Waypoints (after q0, ending with q1) for a joint-space move that stays out of the
+    keep-out zones. The straight line is returned as [q1] when it is clear. Otherwise one
+    corner waypoint per crossed zone: the move first brings the joint into its band (when
+    it starts out of it with the gate up) or the gate up past gate_min (when it starts
+    with the gate down), carrying the other joints along proportionally, then goes on to
+    q1. Without this the control law projects the line out of the zone and, when it
+    switches which joint it holds, both targets step in one cycle (2026-11-30: rest from
+    J1 180 / J2 20 stepped J1 2.5 deg and J2 3.7 deg, J2 lurched to 2.5 rad/s).
+    A start or goal inside a zone, or a zone the corner does not clear, keeps the line
+    (the law still projects it)."""
+    q0, q1 = np.asarray(q0, float), np.asarray(q1, float)
+
+    def line_clear(a, b):
+        return all(clear_of_keep_out(zones, a + s * (b - a), margin=0.0)
+                   for s in np.linspace(0.0, 1.0, samples))
+
+    if line_clear(q0, q1) or not clear_of_keep_out(zones, q0, 0.0) or not clear_of_keep_out(zones, q1, 0.0):
+        return [q1]
+    w = None
+    for joint, gate, lower, upper, gate_min in zones:
+        lo, hi = lower + margin, upper - margin
+        in_band0 = lower <= q0[joint] <= upper
+        if not in_band0 and q0[gate] >= gate_min:
+            # joint out of its band, gate up: bring the joint into the band first
+            target = float(np.clip(q0[joint], lo, hi))
+            f = (target - q0[joint]) / (q1[joint] - q0[joint]) if q1[joint] != q0[joint] else 1.0
+            w = q0 + np.clip(f, 0.0, 1.0) * (q1 - q0)
+            w[joint] = target
+            w[gate] = max(w[gate], gate_min + margin)
+        elif in_band0 and q0[gate] < gate_min:
+            # joint in its band, gate down: raise the gate past gate_min first
+            target = gate_min + margin
+            f = (target - q0[gate]) / (q1[gate] - q0[gate]) if q1[gate] != q0[gate] else 1.0
+            w = q0 + np.clip(f, 0.0, 1.0) * (q1 - q0)
+            w[gate] = target
+            w[joint] = float(np.clip(w[joint], lo, hi))
+        else:
+            continue
+        if line_clear(q0, w) and line_clear(w, q1):
+            return [w, q1]
+    return [q1]
+
+
+def poses_clear_of_keep_out(model: ArmModel, count: int, rng, zones, tries: int = 200, **kw) -> np.ndarray:
+    """random_poses, redrawing any that fall in a keep-out zone."""
+    out = []
+    for _ in range(count * tries):
+        q = random_poses(model, 1, rng, **kw)[0]
+        if clear_of_keep_out(zones, q):
+            out.append(q)
+            if len(out) == count:
+                return np.array(out)
+    raise RuntimeError('could not draw %d poses clear of the keep-out zones' % count)
+
+
 def r_squared(y, yhat) -> float:
     """Coefficient of determination of `yhat` against `y` (0 when `y` is constant)."""
     y = np.asarray(y)
@@ -91,13 +159,16 @@ def r_squared(y, yhat) -> float:
 
 
 def feasible_poses(model: ArmModel, count: int, rng, max_torque, fraction=0.6, margin=10 * DEG,
-                   spread=0.8, extra_mass: float = 0.0, tries: int = 50):
+                   spread=0.8, extra_mass: float = 0.0, tries: int = 50, zones=()):
     """Random poses whose gravity load (plus `extra_mass` kg at the tool) stays
-    under `fraction` of each joint's torque limit, so Mode P holds them."""
+    under `fraction` of each joint's torque limit, so Mode P holds them, and that
+    clear the keep-out `zones` (ArmConfig.keep_out)."""
     limit = fraction * np.asarray(max_torque, float)
     out = []
     for _ in range(count * tries):
         q = random_poses(model, 1, rng, margin=margin, spread=spread)[0]
+        if not clear_of_keep_out(zones, q):
+            continue
         g = np.abs(model.gravity(q))
         if extra_mass:
             J = model.jacobian(q)[:3]
