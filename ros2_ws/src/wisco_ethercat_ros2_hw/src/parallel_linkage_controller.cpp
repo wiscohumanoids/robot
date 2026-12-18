@@ -290,6 +290,15 @@ void ParallelLinkageController::write_hold(std::size_t u, const linkage::Vec2 & 
   for (int m = 0; m < 2; ++m) {write_motor(u, m, motor_hw[m], 0.0, 0.0, kNaN, kNaN);}
 }
 
+// The fallback hold on a reading the linkage cannot produce: no push (the target is the reading itself), but the
+// fallback gains, so the drives still damp and resist motion instead of sending nothing.
+void ParallelLinkageController::write_unsolved_hold(std::size_t u)
+{
+  const Unit & unit = units_[u];
+  const linkage::Vec2 here = measured_motor(u);
+  for (int m = 0; m < 2; ++m) {write_motor(u, m, here[m], 0.0, 0.0, unit.fallback_kp[m], unit.fallback_kd[m]);}
+}
+
 void ParallelLinkageController::enter_fallback(std::size_t u, const char * why)
 {
   Unit & unit = units_[u];
@@ -302,9 +311,9 @@ void ParallelLinkageController::enter_fallback(std::size_t u, const char * why)
     unit.name.c_str(), why, fallback_kp_scale_, fallback_kd_scale_, recover_cycles_);
 }
 
-// The fallback hold: the drives' own PD on the held motor positions, with the diagonal of J^-T K J^-1 at the
-// measured pose, scaled. If the Jacobian cannot be formed the last gains stay.
-void ParallelLinkageController::write_fallback(
+// The fallback hold's per-motor gains: the diagonal of J^-T K J^-1 at the measured pose, scaled. If the Jacobian
+// cannot be formed the last gains stay (seeded at activation, so never the zeros of torque mode's normal cycles).
+void ParallelLinkageController::update_fallback_gains(
   std::size_t u, const linkage::MotorState2 & crank, const linkage::JointState2 & joint)
 {
   Unit & unit = units_[u];
@@ -317,6 +326,14 @@ void ParallelLinkageController::write_fallback(
     unit.fallback_kp = {K[0][0], K[1][1]};
     unit.fallback_kd = {D[0][0], D[1][1]};
   }
+}
+
+// The fallback hold: the drives' own PD on the held motor positions.
+void ParallelLinkageController::write_fallback(
+  std::size_t u, const linkage::MotorState2 & crank, const linkage::JointState2 & joint)
+{
+  Unit & unit = units_[u];
+  update_fallback_gains(u, crank, joint);
   for (int m = 0; m < 2; ++m) {
     write_motor(u, m, unit.fallback_motor[m], 0.0, 0.0, unit.fallback_kp[m], unit.fallback_kd[m]);
   }
@@ -342,6 +359,7 @@ CallbackReturn ParallelLinkageController::on_activate(const rclcpp_lifecycle::St
     unit.good_cycles = 0;
     unit.fallback_kp = {0.0, 0.0};
     unit.fallback_kd = {0.0, 0.0};
+    update_fallback_gains(u, crank, joint);       // ready before the hold first engages
     unit.ramp = 1.0;
     for (int j = 0; j < 2; ++j) {
       for (int r = 0; r < kRefs; ++r) {reference_interfaces_[(2 * u + j) * kRefs + r] = kNaN;}
@@ -367,7 +385,7 @@ CallbackReturn ParallelLinkageController::on_deactivate(const rclcpp_lifecycle::
     linkage::MotorState2 crank;
     linkage::JointState2 joint;
     if (!read_unit(u, crank, joint)) {
-      write_hold(u, measured_motor(u));
+      write_unsolved_hold(u);
       continue;
     }
     unit.fallback = true;
@@ -435,7 +453,7 @@ return_type ParallelLinkageController::update_and_write_commands(
       ++solve_failures_;
       RCLCPP_ERROR_THROTTLE(get_node()->get_logger(), *get_node()->get_clock(), 1000,
         "%s: motor readings the linkage cannot produce; holding the motors", unit.name.c_str());
-      write_hold(u, measured_motor(u));
+      if (unit.fallback) {write_unsolved_hold(u);} else {write_hold(u, measured_motor(u));}
       continue;
     }
     for (int j = 0; j < 2; ++j) {

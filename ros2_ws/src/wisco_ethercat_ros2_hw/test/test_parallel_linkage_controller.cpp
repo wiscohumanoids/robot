@@ -1,7 +1,8 @@
 // ParallelLinkageController against fake motor interfaces whose readings come from the CAD linkage: it reports the
 // joint state the motors imply, turns joint references into motor commands (both modes), holds on startup, refuses
 // unreachable targets, follows ~/commands when not chained, honours motor directions, and falls back to a drive-side
-// position hold (scaled diagonal gains) when the references go stale or the loop stalls, then recovers.
+// position hold (scaled diagonal gains, ready from activation) when the references go stale or the loop stalls, then
+// recovers.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -448,6 +449,36 @@ TEST(ParallelLinkageController, DeactivatingLeavesTheDriveHold)
     EXPECT_NEAR(hw.command(m, "position"), hw.state[3 * m], 1e-12);
     EXPECT_NEAR(hw.command(m, "effort"), 0.0, 1e-12);
     EXPECT_NEAR(hw.command(m, "kp"), kp[m], 1e-6 * kp[m]);
+  }
+}
+
+TEST(ParallelLinkageController, AStallOnABadReadingStillHoldsWithTheFallbackGains)
+{
+  // the hold engages on a cycle whose readings the linkage cannot produce: no push, but the gains computed at
+  // activation, not the zeros torque mode's normal cycles sent
+  FakeAnkle hw(kPdIfaces);
+  hw.set_joint({0.0, 0.0});
+  std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
+  reference(refs, 0.0, 0.0);
+  tick(*c);
+  EXPECT_EQ(hw.command(0, "kp"), 0.0);
+  hw.state[0] = 3.0;                                              // impossible readings
+  hw.state[3] = -3.0;
+  reference(refs, 0.0, 0.0);
+  tick(*c, 0.03);                                                 // and a stall
+  ASSERT_TRUE(c->in_fallback(0));
+  EXPECT_EQ(c->solve_failures(), 1u);
+  const lk::Vec2 kp = diagonal_gains(hw, {0.0, 0.0}, {14.0, 14.0});
+  const lk::Vec2 kd = diagonal_gains(hw, {0.0, 0.0}, {2.14, 0.88});
+  EXPECT_NEAR(hw.command(0, "position"), 3.0, 1e-12);             // held where it reads, no push
+  EXPECT_NEAR(hw.command(1, "position"), -3.0, 1e-12);
+  for (int m = 0; m < 2; ++m) {
+    EXPECT_NEAR(hw.command(m, "effort"), 0.0, 1e-12);
+    EXPECT_GT(hw.command(m, "kp"), 0.0);
+    EXPECT_NEAR(hw.command(m, "kp"), kp[m], 1e-6 * kp[m]);
+    EXPECT_NEAR(hw.command(m, "kd"), kd[m], 1e-6 * kd[m]);
   }
 }
 

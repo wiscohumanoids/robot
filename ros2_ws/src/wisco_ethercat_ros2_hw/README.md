@@ -778,8 +778,9 @@ leg controller ──joint references──► ParallelLinkageController ──m
   no jump. Deactivating the controller leaves the drives in the same hold. Counted (`fallbacks()`) and logged.
 - **Safety**: references are clamped to the joint limits. A motor reading the rods cannot produce, or one that only
   fits a physically impossible configuration (another rod assembly, a pose past the limits), holds the motors' target
-  where they are, with kp / kd unchanged (torque mode: none, so no torque), and is counted. The controller will not
-  activate on such readings: that is the check that the motors are calibrated and their directions right.
+  where they are, with kp / kd unchanged (torque mode: none, so no torque; in the fallback hold, its gains, which are
+  ready from activation), and is counted. The controller will not activate on such readings: that is the check that
+  the motors are calibrated and their directions right.
 - **Geometry** is `robots/wisco_v1/linkage.json`, measured from the CAD; `robots/wisco_v1/linkage.py` is the Python
   reference, also used in training (per-motor limits through the rods, `training/locomotion/wisco_v1/wisco_mjlab/
   ankle_actuator.py`).
