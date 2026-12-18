@@ -1,6 +1,7 @@
 // ParallelLinkageController against fake motor interfaces whose readings come from the CAD linkage: it reports the
 // joint state the motors imply, turns joint references into motor commands (both modes), holds on startup, refuses
-// unreachable targets, follows ~/commands when not chained, and honours motor directions.
+// unreachable targets, follows ~/commands when not chained, honours motor directions, and falls back to a drive-side
+// position hold (scaled diagonal gains) when the references go stale or the loop stalls, then recovers.
 #include <gtest/gtest.h>
 
 #include <cmath>
@@ -135,12 +136,37 @@ void set(const std::vector<hardware_interface::CommandInterface::SharedPtr> & r,
 {
   for (const auto & i : r) {if (i->get_name() == name) {(void)i->set_value(v);}}
 }
-void tick(ParallelLinkageController & c)
+void tick(ParallelLinkageController & c, double period = 0.002)
 {
-  ASSERT_EQ(c.update(rclcpp::Time(0, 0, RCL_ROS_TIME), rclcpp::Duration::from_seconds(0.002)),
+  ASSERT_EQ(c.update(rclcpp::Time(0, 0, RCL_ROS_TIME), rclcpp::Duration::from_seconds(period)),
     controller_interface::return_type::OK);
 }
 const std::vector<std::string> kPdIfaces{"position", "velocity", "effort", "kp", "kd"};
+
+// what an upstream controller does every cycle: write both joints' position references
+void reference(const std::vector<hardware_interface::CommandInterface::SharedPtr> & r, double pitch, double roll)
+{
+  set(r, "linkage/left_ankle_pitch/position", pitch);
+  set(r, "linkage/left_ankle_roll/position", roll);
+}
+
+// per-motor gains a joint-space gain k becomes at pose q: the diagonal of J^-T diag(k) J^-1
+lk::Vec2 diagonal_gains(const FakeAnkle & hw, const lk::Vec2 & q, const lk::Vec2 & k)
+{
+  lk::Vec2 th;
+  lk::Mat2 J, K;
+  EXPECT_TRUE(hw.mech.motor_angles(q, th) && hw.mech.jacobian(q, J, th) && lk::motor_stiffness(J, k, K));
+  return {K[0][0], K[1][1]};
+}
+
+// joint torques the motor effort commands make at pose q: J^T tau_motor (motor directions +1)
+lk::Vec2 joint_torque(const FakeAnkle & hw, const lk::Vec2 & q)
+{
+  lk::Vec2 th;
+  lk::Mat2 J;
+  EXPECT_TRUE(hw.mech.motor_angles(q, th) && hw.mech.jacobian(q, J, th));
+  return lk::mul(lk::transpose(J), lk::Vec2{hw.command(0, "effort"), hw.command(1, "effort")});
+}
 }  // namespace
 
 TEST(ParallelLinkageController, ExportsTheSerialJointsAndTheirState)
@@ -184,13 +210,18 @@ TEST(ParallelLinkageController, HoldsWhereItStartsThenFollowsReferences)
 
 TEST(ParallelLinkageController, TorqueModeIsTheJointPdThroughTheLinkage)
 {
-  FakeAnkle hw({"effort"});
+  FakeAnkle hw(kPdIfaces);
   hw.set_joint({0.0, 0.0});
   std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
   std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
-  auto c = load(hw, params("torque", {"effort"}), refs, st);
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
   set(refs, "linkage/left_ankle_pitch/position", 0.1);            // 0.1 rad pitch error, no roll error
   tick(*c);
+  for (int m = 0; m < 2; ++m) {                                   // mode 5 with no stiffness: torque only
+    EXPECT_EQ(hw.command(m, "kp"), 0.0);
+    EXPECT_EQ(hw.command(m, "kd"), 0.0);
+    EXPECT_NEAR(hw.command(m, "position"), hw.state[3 * m], 1e-12);
+  }
   lk::Vec2 th;
   lk::Mat2 J;
   ASSERT_TRUE(hw.mech.motor_angles({0.0, 0.0}, th) && hw.mech.jacobian({0.0, 0.0}, J, th));
@@ -269,6 +300,155 @@ TEST(ParallelLinkageController, CommandsTopicDrivesItWhenNotChained)
     moved = hw.mech.joint_angles(th, {0.0, 0.0}, q) && std::fabs(q[0] - 0.25) < 1e-9 && std::fabs(q[1] - 0.05) < 1e-9;
   }
   EXPECT_TRUE(moved);
+}
+
+TEST(ParallelLinkageController, TorqueModeNeedsTheModeFiveInterfaces)
+{
+  // the fallback hold is a position target with gains: an effort-only torque mode is refused
+  auto c = std::make_shared<ParallelLinkageController>();
+  controller_interface::ControllerInterfaceParams ip;
+  ip.controller_name = "linkage";
+  ip.update_rate = 500;
+  ip.controller_manager_update_rate = 500;
+  ip.node_options = rclcpp::NodeOptions().parameter_overrides(params("torque", {"effort"}))
+    .allow_undeclared_parameters(true).automatically_declare_parameters_from_overrides(true);
+  ASSERT_EQ(c->init(ip), controller_interface::return_type::OK);
+  EXPECT_NE(c->configure().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+}
+
+TEST(ParallelLinkageController, StaleReferencesHoldInTheDrivesThenRecover)
+{
+  FakeAnkle hw(kPdIfaces);
+  hw.set_joint({0.1, 0.05});
+  std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
+  for (int i = 0; i < 5; ++i) {                                   // upstream writing every cycle: the joint PD
+    reference(refs, 0.1, 0.05);
+    tick(*c);
+  }
+  EXPECT_FALSE(c->in_fallback(0));
+  EXPECT_EQ(hw.command(0, "kp"), 0.0);
+
+  // upstream stops; the joint has sagged a little meanwhile
+  const lk::Vec2 sagged{0.08, 0.06};
+  hw.set_joint(sagged);
+  for (int i = 0; i < 10; ++i) {tick(*c);}                        // 20 ms < reference_timeout (50 ms)
+  EXPECT_FALSE(c->in_fallback(0));                                // the last reference held by the joint PD
+  EXPECT_EQ(hw.command(0, "kp"), 0.0);
+  EXPECT_NEAR(joint_torque(hw, sagged)[0], 35.0 * (0.1 - 0.08), 1e-6);
+  for (int i = 0; i < 20; ++i) {tick(*c);}                        // 60 ms
+  ASSERT_TRUE(c->in_fallback(0));
+  EXPECT_EQ(c->fallbacks(), 1u);
+  const lk::Vec2 kp = diagonal_gains(hw, sagged, {0.4 * 35.0, 0.4 * 35.0});    // RP1: kp / 2.5
+  const lk::Vec2 kd = diagonal_gains(hw, sagged, {2.14, 0.88});                // full damping
+  const lk::Vec2 held{hw.state[0], hw.state[3]};
+  for (int m = 0; m < 2; ++m) {                                   // the drives hold the motors where they were
+    EXPECT_NEAR(hw.command(m, "position"), held[m], 1e-12);
+    EXPECT_NEAR(hw.command(m, "velocity"), 0.0, 1e-12);
+    EXPECT_NEAR(hw.command(m, "effort"), 0.0, 1e-12);
+    EXPECT_NEAR(hw.command(m, "kp"), kp[m], 1e-6 * kp[m]);
+    EXPECT_NEAR(hw.command(m, "kd"), kd[m], 1e-6 * kd[m]);
+    EXPECT_GT(hw.command(m, "kp"), 0.0);
+  }
+  hw.set_joint({0.07, 0.065});                                    // pushed while holding: the target stays
+  tick(*c);
+  for (int m = 0; m < 2; ++m) {EXPECT_NEAR(hw.command(m, "position"), held[m], 1e-12);}
+
+  // upstream back: recover_cycles (10) good cycles, then the joint PD, its target blended in over recover_time
+  const lk::Vec2 q_now{0.07, 0.065};
+  for (int i = 0; i < 9; ++i) {
+    reference(refs, 0.1, 0.05);
+    tick(*c);
+  }
+  EXPECT_TRUE(c->in_fallback(0));
+  reference(refs, 0.1, 0.05);
+  tick(*c);
+  ASSERT_FALSE(c->in_fallback(0));
+  for (int m = 0; m < 2; ++m) {
+    EXPECT_EQ(hw.command(m, "kp"), 0.0);
+    EXPECT_EQ(hw.command(m, "kd"), 0.0);
+  }
+  const double a = 0.002 / 0.1;                                   // first step of the blend
+  lk::Vec2 tq = joint_torque(hw, q_now);
+  EXPECT_NEAR(tq[0], 35.0 * a * (0.1 - 0.07), 1e-6);
+  EXPECT_NEAR(tq[1], 35.0 * a * (0.05 - 0.065), 1e-6);
+  for (int i = 0; i < 60; ++i) {
+    reference(refs, 0.1, 0.05);
+    tick(*c);
+  }
+  tq = joint_torque(hw, q_now);                                   // blended in: the full joint PD
+  EXPECT_NEAR(tq[0], 35.0 * (0.1 - 0.07), 1e-6);
+  EXPECT_NEAR(tq[1], 35.0 * (0.05 - 0.065), 1e-6);
+  EXPECT_FALSE(c->in_fallback(0));
+  EXPECT_EQ(c->fallbacks(), 1u);
+}
+
+TEST(ParallelLinkageController, NoReferenceYetIsNotStale)
+{
+  // until an upstream has written once, the joints hold where they started with the joint PD (no fallback)
+  FakeAnkle hw(kPdIfaces);
+  hw.set_joint({0.1, 0.0});
+  std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
+  hw.set_joint({0.09, 0.0});
+  for (int i = 0; i < 100; ++i) {tick(*c);}
+  EXPECT_FALSE(c->in_fallback(0));
+  EXPECT_NEAR(joint_torque(hw, {0.09, 0.0})[0], 35.0 * 0.01, 1e-6);
+}
+
+TEST(ParallelLinkageController, AStalledCycleHoldsInTheDrivesThenRecovers)
+{
+  FakeAnkle hw(kPdIfaces);
+  hw.set_joint({0.0, 0.0});
+  std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
+  reference(refs, 0.05, 0.0);
+  tick(*c, 0.5);                                                  // the first period after activation: no stall
+  EXPECT_FALSE(c->in_fallback(0));
+  reference(refs, 0.05, 0.0);
+  tick(*c);
+  EXPECT_FALSE(c->in_fallback(0));
+  reference(refs, 0.05, 0.0);
+  tick(*c, 0.03);                                                 // over stall_period (20 ms)
+  ASSERT_TRUE(c->in_fallback(0));
+  const lk::Vec2 kp = diagonal_gains(hw, {0.0, 0.0}, {14.0, 14.0});
+  for (int m = 0; m < 2; ++m) {
+    EXPECT_NEAR(hw.command(m, "position"), hw.state[3 * m], 1e-12);
+    EXPECT_NEAR(hw.command(m, "kp"), kp[m], 1e-6 * kp[m]);
+  }
+  reference(refs, 0.05, 0.0);
+  tick(*c, 0.03);                                                 // another slow one restarts the count
+  for (int i = 0; i < 9; ++i) {
+    reference(refs, 0.05, 0.0);
+    tick(*c);
+  }
+  EXPECT_TRUE(c->in_fallback(0));
+  reference(refs, 0.05, 0.0);
+  tick(*c);
+  EXPECT_FALSE(c->in_fallback(0));
+  EXPECT_EQ(hw.command(0, "kp"), 0.0);
+  EXPECT_EQ(c->fallbacks(), 1u);
+}
+
+TEST(ParallelLinkageController, DeactivatingLeavesTheDriveHold)
+{
+  FakeAnkle hw(kPdIfaces);
+  hw.set_joint({0.1, -0.05});
+  std::vector<hardware_interface::CommandInterface::SharedPtr> refs;
+  std::vector<hardware_interface::StateInterface::ConstSharedPtr> st;
+  auto c = load(hw, params("torque", kPdIfaces), refs, st);
+  reference(refs, 0.1, -0.05);
+  tick(*c);
+  EXPECT_EQ(c->get_node()->deactivate().id(), lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE);
+  const lk::Vec2 kp = diagonal_gains(hw, {0.1, -0.05}, {14.0, 14.0});
+  for (int m = 0; m < 2; ++m) {
+    EXPECT_NEAR(hw.command(m, "position"), hw.state[3 * m], 1e-12);
+    EXPECT_NEAR(hw.command(m, "effort"), 0.0, 1e-12);
+    EXPECT_NEAR(hw.command(m, "kp"), kp[m], 1e-6 * kp[m]);
+  }
 }
 
 int main(int argc, char ** argv)
