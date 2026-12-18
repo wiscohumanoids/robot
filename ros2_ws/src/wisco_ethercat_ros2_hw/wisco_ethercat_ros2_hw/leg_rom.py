@@ -1,0 +1,667 @@
+"""Range-of-motion (ROM) sweep for Wisco V1's legs: are the joint ranges in the model the real ones?
+
+Two modes (`scripts/leg_rom`, or `python3 -m wisco_ethercat_ros2_hw.leg_rom`):
+
+passive  Drives DISABLED (legs.launch.py's default). The operator moves each joint by hand to both of its stops while
+         the tool records encoder min/max per motor. The ankle motors' readings become pitch/roll through linkage.py
+         (Mechanism.joint_angles), so every joint is reported in joint space. The tool refuses to record if any
+         drive is enabled.
+powered  Drives enabled (legs.launch.py enable_motion:=true, mit_controller). One joint at a time, slowly
+         (default 0.1 rad/s), a soft PD whose spring force at the tracking-error trip is at most the torque cap.
+         Each joint moves toward each SOFT limit and never past it: targets are clamped to the soft limits (and the
+         controller clamps again). The operator confirms before the target enters the last `confirm_deg` of the
+         range. A joint that lags its target by more than `track_err_deg` (a stop inside the soft limit), a measured
+         torque above the cap, a drive leaving operation-enabled or a bus error stops the sweep: the swept joint
+         goes back to its start and the result says why. Same checks as `arm limits` (arm_stack/calib/limits.py),
+         but without searching for the stops: on the legs that is the passive sweep's job.
+
+Both write a markdown report (measured range vs. the URDF limits, the Legs V2 design ranges and the soft limits,
+mismatches above `--threshold-deg` flagged) and a test-log entry in robots/wisco_v1/test_logs/ (new_entry.py).
+Raw samples go to a JSON file in --data-dir (~/leg_logs), outside git.
+
+Soft limits: the calibration file's `soft_limits_rad` where it has the joint, else the URDF limits inset by
+--soft-inset-deg (3 deg, as `arm limits`). The ankles' soft limits are in joint space (pitch/roll).
+
+The hardware is behind `Backend` (read / command / release); `SimLegBackend` is a simulated pair of legs with
+real stops for the tests, `RosBackend` talks to legs.launch.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import datetime
+import importlib.util
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+import yaml
+
+DEG = math.pi / 180.0
+SOFT_INSET = 3 * DEG
+STATUS_OPERATION_ENABLED = 0x0027      # CiA402 status word: (sw & 0x6F) == 0x27
+STATUS_FAULT = 0x0008
+
+
+# --------------------------------------------------------------------------- the leg description
+
+def _load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def wisco_dir():
+    """robots/wisco_v1 in the source tree (a symlink install resolves to it), else the installed share."""
+    here = os.path.normpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', '..', '..',
+                                         'robots', 'wisco_v1'))
+    if os.path.isdir(here):
+        return here
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        share = get_package_share_directory('wisco_v1_description')
+        return os.path.dirname(os.path.dirname(os.path.realpath(os.path.join(share, 'config', 'legs.yaml'))))
+    except Exception:  # noqa: BLE001
+        return here
+
+
+@dataclasses.dataclass
+class RomJoint:
+    """One joint in joint space: its motors, and the ranges it is checked against (rad)."""
+    name: str
+    motors: list                    # one motor (single joint) or the mechanism's two
+    mechanism: str = ''             # '' for a single-motor joint
+    index: int = 0                  # column in the mechanism's joint vector
+    urdf: tuple = (-math.inf, math.inf)
+    design: tuple | None = None
+    soft: tuple = (-math.inf, math.inf)
+
+
+class LegSpec:
+    """The legs from config/legs.yaml: joints (joint space), motors, mechanisms (linkage.py)."""
+
+    def __init__(self, joints_file=None, calibration_file=None, soft_inset=SOFT_INSET, linkage_file=None):
+        root = wisco_dir()
+        joints_file = joints_file or os.path.join(root, 'config', 'legs.yaml')
+        with open(joints_file) as f:
+            self.table = yaml.safe_load(f)
+        self.joints_file = joints_file
+        calibration = {}
+        if calibration_file:
+            with open(calibration_file) as f:
+                calibration = yaml.safe_load(f) or {}
+        self.calibration_file = calibration_file
+        soft_cal = calibration.get('soft_limits_rad') or {}
+        linkage = _load_module('wisco_linkage', os.path.join(root, 'linkage.py'))
+        self.motors = [r['name'] for r in self.table['joints']]
+        self.mechanisms = {}            # name -> (Mechanism, motors, directions, joints)
+        for name, m in (self.table.get('mechanisms') or {}).items():
+            mech = linkage.Mechanism(name, linkage_file)
+            self.mechanisms[name] = (mech, list(m['motors']), np.asarray(m.get('motor_directions', [1, 1]), float),
+                                     list(m['joints']))
+        in_mech = {mo for _, ms, _, _ in self.mechanisms.values() for mo in ms}
+        urdf = self.table.get('joint_limits_rad') or {}
+        design = self.table.get('design_range_deg') or {}
+        self.joints = []
+        for motor in self.motors:
+            if motor not in in_mech:
+                self.joints.append(RomJoint(motor, [motor]))
+        for name, (_, motors, _, joints) in self.mechanisms.items():
+            for k, j in enumerate(joints):
+                self.joints.append(RomJoint(j, motors, name, k))
+        for j in self.joints:
+            j.urdf = tuple(urdf.get(j.name, (-math.inf, math.inf)))
+            j.design = tuple(d * DEG for d in design[j.name]) if j.name in design else None
+            if j.name in soft_cal and soft_cal[j.name] and None not in soft_cal[j.name]:
+                j.soft = tuple(float(v) for v in soft_cal[j.name])
+            else:
+                j.soft = (j.urdf[0] + soft_inset, j.urdf[1] - soft_inset)
+        self.by_name = {j.name: j for j in self.joints}
+
+    # motors <-> joints ---------------------------------------------------------------------------
+    def joint_positions(self, motor_q, guess=None):
+        """{joint: rad} from {motor: rad}. Mechanisms solve through linkage.py from `guess` (last solution)."""
+        out = {}
+        for j in self.joints:
+            if not j.mechanism and j.name in motor_q:
+                out[j.name] = motor_q[j.name]
+        for name, (mech, motors, dirs, joints) in self.mechanisms.items():
+            if not all(m in motor_q for m in motors):
+                continue
+            theta = dirs * np.array([motor_q[m] for m in motors])
+            g = [(guess or {}).get(j, 0.0) for j in joints]
+            q = mech.joint_angles(theta, guess=g)
+            out.update(zip(joints, (float(v) for v in q)))
+        return out
+
+    def motor_gains(self, kp, kd, joint_q):
+        """Per-motor (kp, kd) so a joint-space tracking error e makes at most kp * e of motor torque: a
+        mechanism's motors move J e, so their gains are divided by the largest |J| entry at joint_q."""
+        kps = {m: kp for m in self.motors}
+        kds = {m: kd for m in self.motors}
+        for name, (mech, motors, _, joints) in self.mechanisms.items():
+            jmax = float(np.abs(mech.jacobian([joint_q.get(j, 0.0) for j in joints])).max())
+            for m in motors:
+                kps[m], kds[m] = kp / max(jmax, 1.0), kd / max(jmax, 1.0)
+        return kps, kds
+
+    def motor_targets(self, joint_q):
+        """{motor: rad} for a full joint-space pose."""
+        out = {}
+        for j in self.joints:
+            if not j.mechanism:
+                out[j.name] = joint_q[j.name]
+        for name, (mech, motors, dirs, joints) in self.mechanisms.items():
+            th = mech.motor_angles([joint_q[j] for j in joints]) * dirs
+            out.update(zip(motors, (float(v) for v in th)))
+        return out
+
+
+# --------------------------------------------------------------------------- recording and the report
+
+class RangeRecorder:
+    """Running min/max per motor and per joint."""
+
+    def __init__(self, spec: LegSpec):
+        self.spec = spec
+        self.motor = {m: [math.inf, -math.inf] for m in spec.motors}
+        self.joint = {j.name: [math.inf, -math.inf] for j in spec.joints}
+        self.samples = 0
+        self.unsolved = 0
+        self._last = {}
+        self.trace = []
+
+    def update(self, motor_q, t=None):
+        for m, v in motor_q.items():
+            if m in self.motor:
+                lo, hi = self.motor[m]
+                self.motor[m] = [min(lo, v), max(hi, v)]
+        try:
+            q = self.spec.joint_positions(motor_q, self._last)
+        except ValueError:
+            self.unsolved += 1          # a reading the linkage cannot reach: worth reporting, not fatal
+            q = {j.name: motor_q[j.name] for j in self.spec.joints if not j.mechanism and j.name in motor_q}
+        self._last.update(q)
+        for n, v in q.items():
+            lo, hi = self.joint[n]
+            self.joint[n] = [min(lo, v), max(hi, v)]
+        self.samples += 1
+        if t is not None:
+            self.trace.append([t] + [motor_q.get(m, math.nan) for m in self.spec.motors])
+        return q
+
+
+def compare(measured, ref, threshold):
+    """Mismatch notes for a measured (lo, hi) against a reference (lo, hi), rad."""
+    notes = []
+    if ref is None or not all(math.isfinite(v) for v in ref) or not all(math.isfinite(v) for v in measured):
+        return notes
+    for end, m, r, sign in (('lower', measured[0], ref[0], -1), ('upper', measured[1], ref[1], 1)):
+        d = sign * (m - r)              # > 0: travels past the reference; < 0: stops inside it
+        if d > threshold:
+            notes.append('%s: travels %.1f deg past it' % (end, d / DEG))
+        elif d < -threshold:
+            notes.append('%s: stops %.1f deg inside it' % (end, -d / DEG))
+    return notes
+
+
+def _deg(r):
+    return '%.1f .. %.1f' % (r[0] / DEG, r[1] / DEG) if r and all(math.isfinite(v) for v in r) else '-'
+
+
+def rom_report(spec: LegSpec, joint_ranges, threshold, title, extra_rows=None, only=None):
+    """(markdown, mismatches). joint_ranges: {joint: (lo, hi)} rad, measured."""
+    lines = ['## %s' % title, '',
+             'Measured range against the URDF limits, the Legs V2 design ranges and the soft limits (deg). '
+             'Flagged when an end differs by more than %.1f deg. **SOFT** marks a soft limit beyond the measured '
+             'stop: a powered move could reach the stop, so fix the soft limit first.' % (threshold / DEG), '',
+             '| Joint | Measured | URDF | Design | Soft | Flags |', '|---|---|---|---|---|---|']
+    mismatches = []
+    for j in spec.joints:
+        if only is not None and j.name not in only:
+            continue
+        meas = tuple(joint_ranges.get(j.name, (math.inf, -math.inf)))
+        if not (math.isfinite(meas[0]) and math.isfinite(meas[1])):
+            lines.append('| %s | not moved | %s | %s | %s | no data |' % (j.name, _deg(j.urdf), _deg(j.design),
+                                                                          _deg(j.soft)))
+            mismatches.append((j.name, 'no data'))
+            continue
+        flags = ['URDF %s' % n for n in compare(meas, j.urdf, threshold)]
+        flags += ['design %s' % n for n in compare(meas, j.design, threshold)]
+        if math.isfinite(j.soft[0]) and j.soft[0] < meas[0] - 0.5 * DEG:
+            flags.append('**SOFT** lower %.1f deg past the stop' % ((meas[0] - j.soft[0]) / DEG))
+        if math.isfinite(j.soft[1]) and j.soft[1] > meas[1] + 0.5 * DEG:
+            flags.append('**SOFT** upper %.1f deg past the stop' % ((j.soft[1] - meas[1]) / DEG))
+        if extra_rows and j.name in extra_rows:
+            flags.append(extra_rows[j.name])
+        mismatches += [(j.name, f) for f in flags if not (extra_rows and f == extra_rows.get(j.name))]
+        lines.append('| %s | %s | %s | %s | %s | %s |' % (j.name, _deg(meas), _deg(j.urdf), _deg(j.design),
+                                                           _deg(j.soft), '; '.join(flags) or 'ok'))
+    return '\n'.join(lines) + '\n', mismatches
+
+
+# --------------------------------------------------------------------------- backends
+
+@dataclasses.dataclass
+class MotorState:
+    q: float
+    qd: float = 0.0
+    tau: float = 0.0
+    status_word: int = 0
+
+    @property
+    def enabled(self):
+        return (int(self.status_word) & 0x6F) == STATUS_OPERATION_ENABLED
+
+    @property
+    def fault(self):
+        return bool(int(self.status_word) & STATUS_FAULT)
+
+
+class BusError(RuntimeError):
+    pass
+
+
+class Backend:
+    """What the sweeps need from the hardware."""
+    dt = 0.02
+
+    def read(self) -> dict:                 # {motor: MotorState}; raises BusError
+        raise NotImplementedError
+
+    def command(self, targets, kp, kd):     # hold every motor at targets {motor: rad} (MIT, kp/kd per motor)
+        raise NotImplementedError
+
+    def release(self):                      # stop commanding: the controller's timeout damps the joints
+        raise NotImplementedError
+
+    def wait(self):
+        time.sleep(self.dt)
+
+
+class SimLegBackend(Backend):
+    """Both legs in joint space with real stops, read as motors (linkage.py for the ankles).
+
+    Passive: `operator(t, q)` (a function of time and the true joint positions) returns the joint positions the
+    operator's hands move to, clamped at the stops. Powered: each joint follows the joint-space pose of the commanded
+    motor targets with a first-order lag, clamped at its stops; the measured motor torque is the drive's PD,
+    kp (target - q) - kd qd, so pushing a stop raises the torque and the tracking error.
+    """
+
+    def __init__(self, spec: LegSpec, stops, enabled=False, operator=None, dt=0.02, lag_s=0.05, faults=None):
+        self.spec, self.stops, self.dt, self.lag_s = spec, dict(stops), dt, lag_s
+        self.q = {j.name: 0.0 for j in spec.joints}
+        self.qd = {j.name: 0.0 for j in spec.joints}
+        self.enabled = enabled
+        self.operator = operator
+        self.t = 0.0
+        self.targets = None
+        self.kp = self.kd = 0.0
+        self.faults = faults or {}          # {time: 'bus' | motor name}: inject at that time
+        self.status = {m: (STATUS_OPERATION_ENABLED if enabled else 0x0040) for m in spec.motors}
+        self.max_target = {}                # per motor, the furthest commanded target (tests: never past soft)
+        self.commands = 0
+
+    def _clamp(self, name, v):
+        lo, hi = self.stops.get(name, (-math.inf, math.inf))
+        return min(max(v, lo), hi)
+
+    def read(self):
+        for t_f, what in list(self.faults.items()):
+            if self.t >= t_f:
+                del self.faults[t_f]
+                if what == 'bus':
+                    raise BusError('simulated bus loss')
+                self.status[what] = 0x0008      # fault
+        motors = self.spec.motor_targets(self.q)
+        tgt = self.targets or motors
+        return {m: MotorState(q=motors[m], qd=0.0,
+                              tau=(self.kp[m] * (tgt[m] - motors[m]) if self.targets else 0.0),
+                              status_word=self.status[m]) for m in self.spec.motors}
+
+    def command(self, targets, kp, kd):
+        if not self.enabled:
+            raise RuntimeError('drives are disabled')
+        self.targets, self.kp, self.kd = dict(targets), kp, kd
+        self.commands += 1
+        for m, v in targets.items():
+            self.max_target.setdefault(m, [v, v])
+            self.max_target[m] = [min(self.max_target[m][0], v), max(self.max_target[m][1], v)]
+
+    def release(self):
+        self.targets = None
+
+    def wait(self):
+        self.t += self.dt
+        if self.operator is not None and not self.enabled:
+            want = self.operator(self.t, dict(self.q))
+            for n, v in want.items():
+                self.q[n] = self._clamp(n, v)
+        elif self.targets is not None:
+            want = self.spec.joint_positions(self.targets, self.q)
+            a = min(1.0, self.dt / self.lag_s)
+            for n, v in want.items():
+                new = self._clamp(n, self.q[n] + a * (v - self.q[n]))
+                self.qd[n] = (new - self.q[n]) / self.dt
+                self.q[n] = new
+
+
+class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the legs launch
+    """legs.launch.py: /joint_states (motors), /dynamic_joint_states (status_word), /mit_controller/commands."""
+
+    def __init__(self, spec: LegSpec, rate_hz=50.0):
+        import rclpy
+        from control_msgs.msg import DynamicJointState
+        from sensor_msgs.msg import JointState
+        from std_msgs.msg import Float64MultiArray
+        rclpy.init()
+        self._rclpy = rclpy
+        self.node = rclpy.create_node('leg_rom')
+        self.spec, self.dt = spec, 1.0 / rate_hz
+        self.order = list(spec.motors)          # the controller's joint order = the table's
+        self.state, self.status, self.stamp = {}, {}, 0.0
+        self._Float64MultiArray = Float64MultiArray
+        self.node.create_subscription(JointState, '/joint_states', self._js, 10)
+        self.node.create_subscription(DynamicJointState, '/dynamic_joint_states', self._djs, 10)
+        self.pub = self.node.create_publisher(Float64MultiArray, '/mit_controller/commands', 10)
+        deadline = time.monotonic() + 5.0
+        while not all(m in self.state for m in self.order):
+            rclpy.spin_once(self.node, timeout_sec=0.1)
+            if time.monotonic() > deadline:
+                missing = [m for m in self.order if m not in self.state]
+                raise BusError('no /joint_states for %s: is legs.launch.py running?' % ', '.join(missing))
+
+    def _js(self, msg):
+        self.stamp = time.monotonic()
+        for i, n in enumerate(msg.name):
+            self.state[n] = (msg.position[i], msg.velocity[i] if msg.velocity else 0.0,
+                             msg.effort[i] if msg.effort else 0.0)
+
+    def _djs(self, msg):
+        for n, iv in zip(msg.joint_names, msg.interface_values):
+            if 'status_word' in iv.interface_names:
+                self.status[n] = int(iv.values[iv.interface_names.index('status_word')])
+
+    def read(self):
+        self._rclpy.spin_once(self.node, timeout_sec=0.0)
+        if time.monotonic() - self.stamp > 0.5:
+            raise BusError('/joint_states stale for %.1f s' % (time.monotonic() - self.stamp))
+        return {m: MotorState(*self.state[m], status_word=self.status.get(m, 0)) for m in self.order}
+
+    def command(self, targets, kp, kd):
+        msg = self._Float64MultiArray()
+        for m in self.order:
+            msg.data += [float(targets[m]), 0.0, 0.0, float(kp[m]), float(kd[m])]
+        self.pub.publish(msg)
+
+    def release(self):
+        pass                        # no more commands: SafeCommandController's timeout damps at the position
+
+    def wait(self):
+        end = time.monotonic() + self.dt
+        while time.monotonic() < end:
+            self._rclpy.spin_once(self.node, timeout_sec=max(0.0, end - time.monotonic()))
+
+
+# --------------------------------------------------------------------------- passive sweep
+
+def run_passive(backend: Backend, spec: LegSpec, done, *, progress=None):
+    """Record ranges with the drives disabled until done(recorder) is true. Returns the RangeRecorder."""
+    rec = RangeRecorder(spec)
+    t0 = time.monotonic()
+    while True:
+        states = backend.read()
+        enabled = [m for m, s in states.items() if s.enabled]
+        if enabled:
+            raise RuntimeError('passive ROM needs every drive disabled, but %s %s enabled: restart legs.launch.py '
+                               'without enable_motion' % (', '.join(enabled), 'is' if len(enabled) == 1 else 'are'))
+        rec.update({m: s.q for m, s in states.items()}, t=time.monotonic() - t0)
+        if progress:
+            progress(rec)
+        if done(rec):
+            return rec
+        backend.wait()
+
+
+# --------------------------------------------------------------------------- powered sweep
+
+@dataclasses.dataclass
+class SweepLimits:
+    speed: float = 0.1                  # rad/s, joint space
+    torque_cap: float = 8.0             # Nm per motor: kp x track_err may not exceed it, nor the measured torque
+    track_err: float = 3 * DEG          # lag that means a stop (or a jam) inside the soft limit
+    confirm_within: float = 5 * DEG     # ask the operator before the target enters the last this much
+    kd: float = 0.5
+    settle_s: float = 0.5
+
+    @property
+    def kp(self):
+        return self.torque_cap / self.track_err
+
+
+@dataclasses.dataclass
+class SweepResult:
+    joint: str
+    direction: int
+    start: float
+    target_end: float                   # the soft limit
+    reached: float                      # furthest measured position
+    stopped_by: str                     # soft_limit | declined | blocked | torque | fault | bus
+    detail: str = ''
+
+
+def _check(states, limits: SweepLimits, motors, torque=True):
+    for m in motors:
+        s = states[m]
+        if s.fault or not s.enabled:
+            return 'fault', '%s left operation enabled (status 0x%04x)' % (m, int(s.status_word))
+    if not torque:
+        return None, ''
+    for m, s in states.items():
+        if abs(s.tau) > limits.torque_cap:
+            return 'torque', '%s at %.1f Nm (cap %.1f)' % (m, s.tau, limits.torque_cap)
+    return None, ''
+
+
+def sweep_joint(backend: Backend, spec: LegSpec, joint, direction, confirm, limits: SweepLimits, log=print):
+    """Move `joint` from where it is toward its soft limit in `direction` (+1/-1) and back. SweepResult."""
+    j = spec.by_name[joint]
+    states = backend.read()
+    motors = list(spec.motors)
+    reason, detail = _check(states, limits, motors)
+    if reason:
+        return SweepResult(joint, direction, math.nan, math.nan, math.nan, reason, 'before the sweep: ' + detail)
+    home = spec.joint_positions({m: s.q for m, s in states.items()})
+    start = home[joint]
+    end = j.soft[1] if direction > 0 else j.soft[0]
+    if not math.isfinite(end):
+        return SweepResult(joint, direction, start, end, start, 'declined', 'no finite soft limit')
+    if direction * (end - start) <= 0:
+        return SweepResult(joint, direction, start, end, start, 'soft_limit', 'already at or past the soft limit')
+    kp, kd = spec.motor_gains(limits.kp, limits.kd, home)
+    pose = dict(home)
+    target, reached = start, start
+    step = limits.speed * backend.dt
+    confirmed = False
+    result = None
+    last_q = dict(home)
+    while result is None:
+        nxt = target + direction * step
+        if direction * (nxt - end) > 0:
+            nxt = end                                   # never past the soft limit
+        if not confirmed and direction * (nxt - (end - direction * limits.confirm_within)) > 0:
+            if not confirm(joint, end):
+                result = ('declined', 'operator stopped %.1f deg before the soft limit' % (
+                    direction * (end - target) / DEG))
+                break
+            confirmed = True
+        target = nxt
+        pose[joint] = target
+        backend.command(spec.motor_targets(pose), kp, kd)
+        backend.wait()
+        try:
+            states = backend.read()
+        except BusError as e:
+            backend.release()
+            return SweepResult(joint, direction, start, end, reached, 'bus', str(e))
+        q = spec.joint_positions({m: s.q for m, s in states.items()}, last_q)
+        last_q = q
+        if direction * (q[joint] - reached) > 0:
+            reached = q[joint]
+        reason, detail = _check(states, limits, motors, torque=False)
+        torque_reason, torque_detail = _check(states, limits, motors)
+        if reason:
+            result = (reason, detail)
+        elif abs(q[joint] - target) > limits.track_err:     # the spring then pushes ~ the cap: say why
+            result = ('blocked', 'lagging %.1f deg at target %.1f deg: a stop inside the soft limit' % (
+                abs(q[joint] - target) / DEG, target / DEG))
+        elif torque_reason:
+            result = (torque_reason, torque_detail)
+        elif target == end and abs(q[joint] - end) < limits.track_err / 3:
+            result = ('soft_limit', '')
+    stopped_by, detail = result
+    if stopped_by in ('fault', 'bus'):
+        backend.release()
+        return SweepResult(joint, direction, start, end, reached, stopped_by, detail)
+    # back to the start at the same speed
+    log('  %s %s: %s %s; returning to %.1f deg' % (joint, '+' if direction > 0 else '-', stopped_by, detail,
+                                                    start / DEG))
+    back = pose[joint]
+    while abs(back - start) > 1e-9:
+        back += max(-step, min(step, start - back))
+        pose[joint] = back
+        backend.command(spec.motor_targets(pose), kp, kd)
+        backend.wait()
+    for _ in range(int(limits.settle_s / backend.dt)):
+        backend.command(spec.motor_targets(pose), kp, kd)
+        backend.wait()
+    return SweepResult(joint, direction, start, end, reached, stopped_by, detail)
+
+
+def run_powered(backend: Backend, spec: LegSpec, joints, confirm, limits: SweepLimits = None, log=print):
+    """Sweep each joint toward both soft limits, one at a time. Stops everything on a fault or bus error."""
+    limits = limits or SweepLimits()
+    results = []
+    for name in joints:
+        for direction in (+1, -1):
+            r = sweep_joint(backend, spec, name, direction, confirm, limits, log)
+            results.append(r)
+            if r.stopped_by in ('fault', 'bus'):
+                backend.release()
+                log('STOPPED: %s %s' % (r.stopped_by, r.detail))
+                return results
+    backend.release()
+    return results
+
+
+def powered_ranges(results):
+    """{joint: (lo, hi)} reached, and a note per joint that did not reach a soft limit."""
+    ranges, notes = {}, {}
+    for r in results:
+        if not math.isfinite(r.reached):
+            continue
+        lo, hi = ranges.get(r.joint, (r.reached, r.reached))
+        ranges[r.joint] = (min(lo, r.reached, r.start), max(hi, r.reached, r.start))
+        if r.stopped_by != 'soft_limit':
+            notes.setdefault(r.joint, [])
+            notes[r.joint].append('%s: %s %s' % ('+' if r.direction > 0 else '-', r.stopped_by, r.detail))
+    return ranges, {k: '; '.join(v) for k, v in notes.items()}
+
+
+# --------------------------------------------------------------------------- outputs
+
+def write_outputs(spec, mode, report_md, mismatches, data, *, data_dir, log_entry=True, log_dir=None,
+                  operator='', setup=''):
+    """Write the JSON data (data_dir) and, with log_entry, a test-log entry holding the report. Returns paths."""
+    os.makedirs(data_dir, exist_ok=True)
+    stamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+    data_path = os.path.join(data_dir, 'leg_rom_%s_%s.json' % (mode, stamp))
+    with open(data_path, 'w') as f:
+        json.dump(data, f, indent=1, default=float)
+    paths = {'data': data_path}
+    if log_entry:
+        new_entry = _load_module('wisco_new_entry', os.path.join(wisco_dir(), 'test_logs', 'new_entry.py'))
+        summary = ('%d mismatch(es) above threshold.' % len(mismatches)) if mismatches else 'No mismatches.'
+        extra = report_md + '\nData: `%s` (not in git)\n' % os.path.basename(data_path)
+        kwargs = {'log_dir': log_dir} if log_dir else {}
+        paths['entry'] = new_entry.create_entry(
+            '%s ROM sweep' % mode, operator=operator, setup=setup,
+            phase='3: passive ROM' if mode == 'passive' else '5: powered checks',
+            results=summary, joints_file=spec.joints_file, calibration=spec.calibration_file, extra=extra, **kwargs)
+    return paths
+
+
+def _yes(joint, end):   # pragma: no cover - interactive
+    ans = input('  %s: continue into the last degrees before the soft limit %.1f deg? [y/N] ' % (joint, end / DEG))
+    return ans.strip().lower() in ('y', 'yes')
+
+
+def main(argv=None):   # pragma: no cover - needs the robot
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('mode', choices=['passive', 'powered'])
+    ap.add_argument('--joints-file', default=None, help='leg joint table (default robots/wisco_v1/config/legs.yaml)')
+    ap.add_argument('--calibration', default=None, help='calibration file with soft_limits_rad')
+    ap.add_argument('--soft-inset-deg', type=float, default=SOFT_INSET / DEG)
+    ap.add_argument('--threshold-deg', type=float, default=3.0, help='flag ends that differ by more than this')
+    ap.add_argument('--duration', type=float, default=0.0, help='passive: stop after this many s (0: on Enter)')
+    ap.add_argument('--joint', action='append', default=[], help='powered: joints to sweep (repeatable)')
+    ap.add_argument('--speed', type=float, default=0.1, help='powered: rad/s')
+    ap.add_argument('--torque-cap', type=float, default=8.0, help='powered: Nm per motor')
+    ap.add_argument('--track-err-deg', type=float, default=3.0)
+    ap.add_argument('--confirm-deg', type=float, default=5.0)
+    ap.add_argument('--data-dir', default=os.path.expanduser('~/leg_logs'))
+    ap.add_argument('--no-log-entry', action='store_true')
+    ap.add_argument('--operator', default='')
+    ap.add_argument('--setup', default='')
+    args = ap.parse_args(argv)
+    spec = LegSpec(args.joints_file, args.calibration, args.soft_inset_deg * DEG)
+    backend = RosBackend(spec)
+    thr = args.threshold_deg * DEG
+    if args.mode == 'passive':
+        import select
+        print('Recording. Move every joint by hand to both of its stops; press Enter when done.')
+        t_end = time.monotonic() + args.duration if args.duration > 0 else None
+
+        def done(rec):
+            if t_end is not None:
+                return time.monotonic() > t_end
+            return bool(select.select([sys.stdin], [], [], 0)[0]) and sys.stdin.readline() is not None
+
+        rec = run_passive(backend, spec, done)
+        report, mismatches = rom_report(spec, rec.joint, thr, 'Passive ROM')
+        if rec.unsolved:
+            report += '\n%d sample(s) had ankle motor readings the linkage cannot reach (zeros or directions?).\n' \
+                % rec.unsolved
+        data = {'mode': 'passive', 'motors': rec.motor, 'joints': rec.joint, 'unsolved': rec.unsolved,
+                'trace_columns': ['t'] + spec.motors, 'trace': rec.trace}
+    else:
+        if not args.joint:
+            ap.error('powered: name the joints to sweep with --joint (one at a time is the point)')
+        limits = SweepLimits(speed=args.speed, torque_cap=args.torque_cap, track_err=args.track_err_deg * DEG,
+                             confirm_within=args.confirm_deg * DEG)
+        print('Powered sweep of %s: %.2f rad/s, kp %.1f Nm/rad, torque cap %.1f Nm. Ctrl-C releases.' % (
+            ', '.join(args.joint), limits.speed, limits.kp, limits.torque_cap))
+        try:
+            results = run_powered(backend, spec, args.joint, _yes, limits)
+        except KeyboardInterrupt:
+            backend.release()
+            raise
+        ranges, notes = powered_ranges(results)
+        report, mismatches = rom_report(spec, ranges, thr, 'Powered ROM (soft limits only)', notes,
+                                        only=args.joint)
+        data = {'mode': 'powered', 'limits': dataclasses.asdict(limits),
+                'results': [dataclasses.asdict(r) for r in results]}
+    print(report)
+    paths = write_outputs(spec, args.mode, report, mismatches, data, data_dir=args.data_dir,
+                          log_entry=not args.no_log_entry, operator=args.operator, setup=args.setup)
+    print('\n'.join('%s: %s' % kv for kv in paths.items()))
+    return 0
+
+
+if __name__ == '__main__':   # pragma: no cover
+    sys.exit(main())

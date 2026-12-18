@@ -1,0 +1,9 @@
+# hardware data stays out of git: name the files in the entry instead
+*.mcap
+*.mcap.*
+*.csv
+*.json
+*.db3
+*.bag
+*.npz
+data/

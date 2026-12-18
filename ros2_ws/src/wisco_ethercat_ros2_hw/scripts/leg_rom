@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+"""Wisco V1 leg range-of-motion sweep: `leg_rom passive` (drives disabled) or `leg_rom powered --joint NAME`.
+See wisco_ethercat_ros2_hw/leg_rom.py and robots/wisco_v1/BRINGUP.md (phases 3 and 5)."""
+import sys
+
+from wisco_ethercat_ros2_hw.leg_rom import main
+
+sys.exit(main())

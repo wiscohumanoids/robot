@@ -15,7 +15,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, 'test'))
 
-from test_hardware_config import MODELS, TEMPLATE, URDF, make, write  # noqa: E402
+from test_hardware_config import MODELS, TEMPLATE, make  # noqa: E402
 from wisco_ethercat_ros2_hw.hardware_config import ConfigError, HardwareConfig  # noqa: E402
 
 WISCO = os.path.normpath(os.path.join(ROOT, '..', '..', '..', 'robots', 'wisco_v1'))

@@ -140,6 +140,7 @@ install(
     scripts/mocap_check.py
     scripts/orin_tester.py
     scripts/drive_telemetry.py
+    scripts/leg_rom
   DESTINATION lib/${PROJECT_NAME}
 )
 
