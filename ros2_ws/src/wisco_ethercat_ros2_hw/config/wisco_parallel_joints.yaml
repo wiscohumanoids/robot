@@ -15,12 +15,23 @@ parallel_joints:
     linkage_file: robots/wisco_v1/linkage.json        # read as given: use an absolute path (relative = the node's
                                                        # working directory) until a Wisco bringup launch fills it in
     mechanisms: [left_ankle, right_ankle, waist]
-    # pd_in_drive drops the ankles' large gain coupling (README, "Parallel joints": on simulated drives it walks at
-    # 0.38 instead of 0.55 m/s and falls ~2 s after stopping, so ethercat_sim runs torque); torque mode is exact but
-    # needs the host loop fast and steady
-    command_mode: pd_in_drive                          # MyActuator mode 5; torque = host PD over CST
-    motor_command_interfaces: [position, velocity, effort, kp, kd]
+    # torque: the exact joint-space PD on the host, as the policy was trained (README, "Parallel joints"); the drives
+    # stay in MyActuator mode 5 with kp = kd = 0 and take it as torque feedforward. pd_in_drive (the PD's diagonal in
+    # the drive) drops the ankles' gain coupling: on simulated drives it walks at 0.38 instead of 0.55 m/s and falls
+    # ~2 s after stopping.
+    command_mode: torque
+    motor_command_interfaces: [position, velocity, effort, kp, kd]   # mode 5; torque mode needs all but velocity
     limit_margin: 0.05
+    # Fallback hold, for when the host loop cannot run the PD: no joint reference for reference_timeout (s) after one
+    # has arrived, or an update period over stall_period (s). The drives then hold the measured motor positions with
+    # the diagonal of J^-T K J^-1 times the scales (kp / 2.5 as RP1's reset_joints); after recover_cycles good cycles
+    # the joint PD returns, blended in over recover_time (s).
+    reference_timeout: 0.05
+    stall_period: 0.02
+    recover_cycles: 10
+    recover_time: 0.1
+    fallback_kp_scale: 0.4
+    fallback_kd_scale: 1.0
     left_ankle:
       motors: [left_ankle_motor_a, left_ankle_motor_b]
       motor_directions: [1.0, 1.0]

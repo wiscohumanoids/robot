@@ -751,14 +751,35 @@ leg controller ──joint references──► ParallelLinkageController ──m
   with the trained 35 / 35 Nm/rad the ankle becomes about 124 Nm/rad in pitch and 20 in roll (the rod geometry fixes
   the ratio; no per-motor gains fix it). On simulated drives (`backend:=ethercat_sim`) the robot walks at 0.38 m/s
   instead of 0.55 for 0.5 commanded in `pd_in_drive`, and falls about 2 s after it stops; in `torque` mode it walks
-  at 0.54 and stops cleanly (so the simulated robot runs `torque`: `ethercat_sim.command_mode` in hsim_bringup's
-  `config/robots/wisco.yaml`; this file keeps `pd_in_drive` until the choice is made). The waist's coupling is about
-  7 % and harmless. Options for the ankles: `torque` mode (needs a steady bus at a high enough rate), or mode 5 with
-  the coupling sent as torque feedforward each cycle (not implemented).
+  at 0.54 and stops cleanly. The waist's coupling is about 7 % and harmless.
+- **Command mode: `torque`** (`config/wisco_parallel_joints.yaml`, and the default), so the robot runs the control
+  law the policy was trained with (training and `backend:=ethercat_sim` already do). The drives stay in **mode 5**
+  all the time: each cycle the exact joint PD's motor torques go out as the feedforward (0x6071) with kp = kd = 0
+  and the target position set to the measured one, so the drive adds nothing. RoboParty's RP1 runs its ankles the
+  same way (host joint PD, Jᵀ, torque only with kp = kd = 0 in MIT mode, 250 Hz). Mode 5 rather than CST: the same
+  RxPDO carries both a torque and a position hold with gains, so the fallback below is a change of values, never a
+  mode switch (about 140 ms on the RMD-X drives, §2), and the simulated drives already run mode 5. Torque mode therefore
+  claims `position, velocity, effort, kp, kd` on each motor and refuses to configure without position, effort, kp
+  and kd. `pd_in_drive` (the diagonal in the drive) stays available.
+- **Fallback hold** (both modes): torque mode needs this controller to run every cycle with a live reference.
+  When it cannot, the drives hold the motors where they are with their own PD: the diagonal of `J⁻ᵀ K J⁻¹` at the
+  measured pose, kp times `fallback_kp_scale` (0.4: RP1's `reset_joints` holds with kp / 2.5) and kd times
+  `fallback_kd_scale` (1.0: the full damping, so the softer hold is not also bouncier). It engages when
+  - the references go stale: each cycle the references are consumed and set to NaN, so an upstream that stops
+    writing is seen; for `reference_timeout` (50 ms) the last reference is held by the joint PD (without its
+    velocity and feedforward), then the drives take over. Staleness counts only after a first reference, so the
+    controller holds its starting pose with the joint PD while it runs alone before the leg controller is up;
+  - the loop stalls: an update period over `stall_period` (20 ms; the first one after activation is ignored).
+    During the stall itself the drive keeps applying the last torque until the stall ends or its EtherCAT watchdog
+    trips; the hold starts on the first cycle after it.
+
+  It ends after `recover_cycles` (10) good cycles in a row (a fresh reference, a normal period); the joint PD then
+  takes over from the measured pose, its target blended to the reference over `recover_time` (0.1 s), so there is
+  no jump. Deactivating the controller leaves the drives in the same hold. Counted (`fallbacks()`) and logged.
 - **Safety**: references are clamped to the joint limits. A motor reading the rods cannot produce, or one that only
-  fits a physically impossible configuration (another rod assembly, a pose past the limits), holds the motors where
-  they are and is counted. The controller will not activate on such readings: that is the check that the motors are
-  calibrated and their directions right.
+  fits a physically impossible configuration (another rod assembly, a pose past the limits), holds the motors' target
+  where they are, with kp / kd unchanged (torque mode: none, so no torque), and is counted. The controller will not
+  activate on such readings: that is the check that the motors are calibrated and their directions right.
 - **Geometry** is `robots/wisco_v1/linkage.json`, measured from the CAD; `robots/wisco_v1/linkage.py` is the Python
   reference, also used in training (per-motor limits through the rods, `training/locomotion/wisco_v1/wisco_mjlab/
   ankle_actuator.py`).
@@ -767,8 +788,10 @@ Setup (`config/wisco_parallel_joints.yaml`): one joint-table row per motor; cali
 joint's zero pose (foot flat, torso upright), with the direction that turns its crank the way linkage.json does; the
 upstream controller then commands `parallel_joints/<joint>/position` (and velocity, effort). Tested against the Python
 reference (`test/test_parallel_linkage.cpp`, `test/test_linkage_golden.py`), against fake motors
-(`test/test_parallel_linkage_controller.cpp`), and chained under a position controller in a real controller manager
-on mock motors. Not yet on the drives: the motors' calibration and directions, and mode 5 itself.
+(`test/test_parallel_linkage_controller.cpp`: both modes, stale references and a stalled cycle into the scaled drive
+hold and back), and chained under a position controller in a real controller manager on mock motors. Not yet on the
+drives: the motors' calibration and directions, and mode 5 itself (torque feedforward with kp = kd = 0, and the
+fallback's switch to drive gains, both untested on hardware).
 
 ---
 

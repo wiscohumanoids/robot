@@ -14,7 +14,7 @@ world_ros2_control/world.xml). The robot profile's `ethercat_sim` section names 
                     waist), with the drive interfaces EcCiA402Drive exports, and the IMU
   controllers.yaml  the controller manager and the robot computer's controllers:
                       parallel_joints            ParallelLinkageController: the two-motor joints in joint space
-                                                 (MyActuator mode 5 through the linkage)
+                                                 (the joint PD as motor torques, MyActuator mode 5)
                       leg_targets, arm_targets   JointTargetController: the walking policy's /locomotion/joint_targets
                                                  to the drives as position + kp + kd (the trained gains, from the
                                                  model's actuators); ankle and waist roll/pitch through parallel_joints
@@ -26,8 +26,9 @@ world_ros2_control/world.xml). The robot profile's `ethercat_sim` section names 
 The same JointTargetController / ParallelLinkageController configuration runs on the RK3588
 (wisco_ethercat_ros2_hw/config/wisco_joint_targets.yaml, wisco_parallel_joints.yaml); here the gains come from the
 simulated model and the timeout holds rather than damps, as on the ros2_control backend. The profile's
-`ethercat_sim.command_mode`, if set, replaces the file's ParallelLinkageController command mode (Wisco runs `torque`:
-the file's `pd_in_drive` loses the ankles' gain coupling, and the robot falls about 2 s after it stops walking).
+`ethercat_sim.command_mode`, if set, replaces the file's ParallelLinkageController command mode (Wisco's file and
+profile both run `torque`; `pd_in_drive` loses the ankles' gain coupling, and the robot falls about 2 s after it stops
+walking).
 """
 
 import argparse
