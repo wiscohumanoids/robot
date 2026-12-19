@@ -16,8 +16,16 @@ The leg hangs on the gantry, its line running under `legs.launch.py side:=right 
     reload            the operator restarts the launch; the tool waits until it has loaded that version
     ankle_directions  the same direction check for ankle pitch and roll, through linkage.py (needs the zeros)
     passive_rom       leg_rom passive for this leg, report and test-log entry
+    knee_stops        the knee seated by hand on both of its stops, twice each: the zero interpolated between the CAD
+                      stop angles, and the measured range against CAD (leg_zero_refine.py)
   powered (only after the operator restarts the launch with enable_motion:=true and types the confirmation)
     hold              hold the hanging pose at low stiffness for 3 s: every drive enabled, no fault, tracking
+    zero_refine       hip pitch, hip roll and knee held at +/-2/4/6 deg around hanging (knee: around 10 deg bent), each
+                      angle approached from both sides; the gravity zero-crossing of the CAD leg gives each zero's
+                      error (leg_zero_refine.py)
+    zero_proposal     per joint: pose zero, refined zero, delta (flagged over 0.5 deg), source (knee: its two stops when
+                      their range agrees with CAD, else gravity; hip yaw keeps its pose zero). Written as a new
+                      calibration version only after a typed YES; then the launch is restarted and reloaded
     powered_rom       leg_rom powered on the chosen joints (soft limits only, confirm near each)
     gravity           static holds over a pose set and the mass / COM fit: a proposal to review (nothing applied)
 
@@ -40,8 +48,8 @@ import numpy as np
 import yaml
 
 DEG = math.pi / 180.0
-FEEDBACK_STAGES = ('preflight', 'directions', 'pose_zero', 'reload', 'ankle_directions', 'passive_rom')
-POWERED_STAGES = ('hold', 'powered_rom', 'gravity')
+FEEDBACK_STAGES = ('preflight', 'directions', 'pose_zero', 'reload', 'ankle_directions', 'passive_rom', 'knee_stops')
+POWERED_STAGES = ('hold', 'zero_refine', 'zero_proposal', 'powered_rom', 'gravity')
 STAGES = FEEDBACK_STAGES + POWERED_STAGES
 MOVE_DEG = 15.0                  # how far the operator moves a joint for the direction check
 SEEN_DEG = 5.0                   # it must move at least this much to count
@@ -221,6 +229,17 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
     last = STAGES.index(args.until)
     todo = [s for i, s in enumerate(STAGES) if first <= i <= last]
     done, results = [], {}
+    os.makedirs(args.data_dir, exist_ok=True)
+    state_path = os.path.join(args.data_dir, 'leg_autocal_%s_state.yaml' % side)   # survives between runs
+    state = {}
+    if os.path.exists(state_path):
+        with open(state_path) as f:
+            state = yaml.safe_load(f) or {}
+
+    def save_state(key, value):
+        state[key] = value
+        with open(state_path, 'w') as f:
+            yaml.safe_dump(state, f, sort_keys=False)
     table = lz.LegTable()
     motors = table.side_motors(side)
 
@@ -280,6 +299,27 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     paths = write_outputs(spec, 'passive', report, mism, {'mode': 'passive', 'joints': rec.joint},
                                           data_dir=args.data_dir, log_entry=False)
                     results[stage] = {'mismatches': len(mism), 'data': paths['data']}
+                elif stage == 'knee_stops':
+                    from . import leg_zero_refine as zr
+                    knee = '%s_knee' % side
+
+                    class _K(lz.Reader):
+                        def positions(self):
+                            return lz.capture_states(lambda: (backend.wait(), backend.read())[1], [knee])
+                    lo = lz.seat_twice(_K(), knee, '%s: straighten the knee onto its hyperextension stop' % knee, ask)
+                    hi = lz.seat_twice(_K(), knee, '%s: fold the knee fully onto its bending stop' % knee, ask)
+                    for hits, end in ((lo, 'lower'), (hi, 'upper')):
+                        if abs(hits[0] - hits[1]) > lz.STOP_REPEAT:
+                            raise StageFailed('%s %s stop did not repeat within %.2f deg (%.2f, %.2f)' % (
+                                knee, end, lz.STOP_REPEAT / _D, hits[0] / _D, hits[1] / _D))
+                    two = zr.two_stop_zero(float(np.mean(lo)), float(np.mean(hi)),
+                                           table.stop_reference(knee, 'lower'), table.stop_reference(knee, 'upper'))
+                    two['calibration'] = calib
+                    save_state('knee_stops', two)
+                    results[stage] = {k: (round(v, 3) if isinstance(v, float) else v) for k, v in two.items()}
+                    log('  knee: zero error %+.2f deg from the two stops; range %.1f deg measured vs %.1f CAD%s' % (
+                        two['delta_rad'] / _D, two['range_measured_deg'], two['range_cad_deg'],
+                        '' if two['range_ok'] else '  (OFF: the CAD stop angles are suspect, stops not used)'))
                 done.append(stage)
         powered = [s for s in todo if s in POWERED_STAGES]
         if powered:
@@ -296,6 +336,55 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                 if stage == 'hold':
                     confirm_powered(stage, 'hold where the leg hangs, kp 10 Nm/rad, 3 s', ask)
                     results[stage] = {'worst_lag_deg': round(stage_hold(spec, backend) / _D, 2)}
+                elif stage == 'zero_refine':
+                    from . import leg_gravity as lg
+                    from . import leg_zero_refine as zr
+                    model = lg.LegModel()
+                    poses = zr.refine_poses(model, side)
+                    confirm_powered(stage, '%d gravity holds: hip pitch and hip roll at +/-2/4/6 deg around hanging, '
+                                    'the knee at 4..16 deg bent, each approached from both sides' % len(poses), ask)
+                    rows = lg.collect(backend, spec, model, [q for _, q in poses], log=log)
+                    fits = zr.fit_chain(model, side, poses, rows)        # hip first: the knee sees hip + knee
+                    for name in fits:
+                        log('  %s: zero error %+.2f +/- %.2f deg (scale %.2f, residual %.3f Nm)' % (
+                            name, fits[name]['delta_rad'] / _D, fits[name]['sigma_rad'] / _D, fits[name]['scale'],
+                            fits[name]['rms_nm']))
+                    save_state('zero_refine', {'calibration': calib, 'fits': fits, 'holds': rows})
+                    results[stage] = {n: round(f['delta_rad'] / _D, 3) for n, f in fits.items()}
+                elif stage == 'zero_proposal':
+                    from . import leg_zero_refine as zr
+                    current = {}
+                    if calib:
+                        current = (yaml.safe_load(open(calib)) or {}).get('zero_offsets_rad') or {}
+                    grav = (state.get('zero_refine') or {})
+                    stops = state.get('knee_stops')
+                    for key, rec in (('zero_refine', grav), ('knee_stops', stops)):
+                        if rec and rec.get('calibration') != calib:
+                            raise StageFailed('%s was measured with %s, but the launch now runs %s: measure it again'
+                                              % (key, rec.get('calibration'), calib))
+                    fits = grav.get('fits') or {}
+                    refinements = {}
+                    for j in ('hip_pitch', 'hip_roll', 'knee'):
+                        name = '%s_%s' % (side, j)
+                        if name in fits or (j == 'knee' and stops):
+                            refinements[name] = zr.choose(name, fits.get(name), stops if j == 'knee' else None)
+                    rows = zr.proposal_rows({m: current.get(m, 0.0) for m in motors}, refinements)
+                    log(zr.proposal_text(rows))
+                    results[stage] = rows
+                    ans = ask('Type YES to write the refined zeros as a new calibration version (anything else '
+                              'keeps the pose zeros): ')
+                    if ans.strip() != 'YES':
+                        results[stage] = {'written': False, 'rows': rows}
+                    else:
+                        new = {r['joint']: r['refined_zero_deg'] * _D for r in rows if r['source'] != 'pose'}
+                        calib = lz.write_calibration(table, new, previous=calib,
+                                                     extra={'zeroing': {'method': 'pose zero refined (leg_autocal)',
+                                                                        'refinement': rows}})
+                        results[stage] = {'written': os.path.basename(calib), 'rows': rows}
+                        log('wrote %s' % calib)
+                        wait_for_reload(calib, read_in_use, log=log)
+                        backend = RosBackend(side_spec(side, None, calib))
+                        spec = side_spec(side, None, calib)
                 elif stage == 'powered_rom':
                     joints = ['%s_%s' % (side, j) for j in args.rom_joints]
                     confirm_powered(stage, 'slow sweeps (0.1 rad/s, 8 Nm cap) of %s toward their soft limits'

@@ -165,14 +165,22 @@ order and stops at the first problem, with a test-log entry at the end:
 | reload | restart it | waits until the restarted launch has loaded that version |
 | ankle_directions | feedback only | the same check for ankle pitch and roll, through the linkage |
 | passive_rom | feedback only | move every joint to both stops; report vs URDF / design / soft limits |
+| knee_stops | feedback only | knee seated on both stops (twice each): zero interpolated between the CAD stop angles; measured range vs CAD |
 | hold | `enable_motion:=true` | hold the hanging pose at kp 10 Nm/rad for 3 s: enabled, no fault, tracking |
+| zero_refine | `enable_motion:=true` | gravity zero-crossing: hip pitch / roll at ±2/4/6° around hanging, knee at 4..16° bent, both-side approach; fitted down the chain (hip first) against the CAD leg's gravity |
+| zero_proposal | `enable_motion:=true` | per joint pose zero, refined zero, delta (flag > 0.5°), source (knee: two stops if their range matches CAD, else gravity; hip yaw: pose); a new calibration version only on a typed YES, then reload |
 | powered_rom | `enable_motion:=true` | `leg_rom powered` on `--rom-joints` (default the knee), soft limits only |
 | gravity | `enable_motion:=true` | static holds and the mass / COM fit: a proposal to review, nothing applied |
 
 Each powered stage needs the operator to type YES, and they refuse to start without a passing `leg_soem scan` of that
 leg in the last 24 h (PDO mapping, encoder, rated current; `~/.ros/wisco_legs_preflight.yaml`). Nothing moves
 before the zeros exist (they come from the zero pose, held by hand), so no relative-coordinate mode is needed.
-`--from powered` resumes at the powered stages; `--until passive_rom` stops before them.
+`--from powered` resumes at the powered stages; `--until passive_rom` stops before them. Stage results that a later run needs (knee
+stops, gravity fits) are kept in `~/leg_logs/leg_autocal_<side>_state.yaml`, tagged with the calibration they were
+measured under; the proposal refuses results from another calibration. Caveats of the gravity refinement
+(`leg_zero_refine.py`): a constant torque offset (drive offset, cable drag) and an error in the CAD COM direction both
+land in the refined zero, ~0.2 deg per 0.1 Nm on the hips but ~1 deg on the knee, which is why the knee prefers its two
+stops.
 
 **1. Zeroing, `leg_zero`.** `pose` first: the hips have no hard stop a hanging leg can reach on the gantry (their
 design stops are near +/-160 deg), so every motor is zeroed from the zero pose, held twice (re-placed in between,
