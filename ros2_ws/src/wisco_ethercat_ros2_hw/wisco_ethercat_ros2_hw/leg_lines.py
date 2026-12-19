@@ -59,3 +59,40 @@ def read_in_use(path=IN_USE_FILE):
     with open(path) as f:
         value = f.read().strip()
     return True, (value or None)
+
+
+PREFLIGHT_FILE = os.path.expanduser(os.environ.get('WISCO_LEGS_PREFLIGHT', '~/.ros/wisco_legs_preflight.yaml'))
+PREFLIGHT_MAX_AGE_S = 24 * 3600
+
+
+def record_preflight(side, errors, path=PREFLIGHT_FILE, now=None):
+    """leg_soem scan's verdict for one leg: the powered stages require a recent pass."""
+    import time
+    import yaml
+    data = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+    data[side] = {'ok': not errors, 'time': float(now if now is not None else time.time()), 'errors': list(errors)}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        yaml.safe_dump(data, f)
+
+
+def require_preflight(side, path=PREFLIGHT_FILE, now=None, max_age_s=PREFLIGHT_MAX_AGE_S):
+    """Raise unless `leg_soem scan --side <side>` passed within max_age_s (PDO mapping, encoder, rated current)."""
+    import time
+    import yaml
+    now = float(now if now is not None else time.time())
+    rec = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            rec = (yaml.safe_load(f) or {}).get(side) or {}
+    if not rec:
+        raise RuntimeError('no preflight for the %s leg: stop the launch and run `leg_soem scan --side %s --igh N` '
+                           'first (PDO mapping, encoder, rated current must pass before any enable)' % (side, side))
+    if not rec.get('ok'):
+        raise RuntimeError('the last preflight of the %s leg failed: %s' % (side, '; '.join(rec.get('errors', []))))
+    if now - float(rec.get('time', 0)) > max_age_s:
+        raise RuntimeError('the %s leg preflight is older than %d h: run `leg_soem scan` again'
+                           % (side, max_age_s // 3600))

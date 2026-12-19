@@ -162,6 +162,24 @@ class LegSpec:
         return out
 
 
+def side_spec(side, joints_file=None, calibration_file=None, soft_inset=SOFT_INSET, master=None):
+    """LegSpec of ONE leg, as `legs.launch.py side:=<side>` runs it: its motors in the one-leg controller's order
+    (powered commands carry exactly these), its ankle only. side None: both legs (legs.yaml as is)."""
+    if not side:
+        return LegSpec(joints_file, calibration_file, soft_inset)
+    import tempfile
+    from .leg_lines import select_side
+    path = joints_file or os.path.join(wisco_dir(), 'config', 'legs.yaml')
+    with open(path) as f:
+        table = select_side(yaml.safe_load(f), side, master)
+    fd, tmp = tempfile.mkstemp(prefix='legs_%s_' % side, suffix='.yaml')
+    with os.fdopen(fd, 'w') as f:
+        yaml.safe_dump(table, f, sort_keys=False)
+    spec = LegSpec(tmp, calibration_file, soft_inset)
+    spec.joints_file = path            # the real table (hash, test-log entries)
+    return spec
+
+
 # --------------------------------------------------------------------------- recording and the report
 
 class RangeRecorder:
@@ -386,9 +404,10 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         from control_msgs.msg import DynamicJointState
         from sensor_msgs.msg import JointState
         from std_msgs.msg import Float64MultiArray
-        rclpy.init()
+        if not rclpy.ok():
+            rclpy.init()
         self._rclpy = rclpy
-        self.node = rclpy.create_node('leg_rom')
+        self.node = rclpy.create_node('leg_rom_%d' % (time.monotonic_ns() % 100000))
         self.spec, self.dt = spec, 1.0 / rate_hz
         self.order = list(motors or spec.motors)          # the controller's joint order = the table's
         self.state, self.status, self.stamp = {}, {}, 0.0
@@ -663,6 +682,8 @@ def main(argv=None):   # pragma: no cover - needs the robot
         args.calibration = in_use if (found and not sdo) else latest_calibration(LegTable(args.joints_file).calib_dir)
     print('calibration: %s' % (args.calibration or 'none (raw encoder zeros)'))
     spec = LegSpec(args.joints_file, args.calibration, args.soft_inset_deg * DEG)
+    if args.mode == 'powered' and args.side:
+        spec = side_spec(args.side, args.joints_file, args.calibration, args.soft_inset_deg * DEG)
     side_motors = [m for m in spec.motors if m.startswith(args.side + '_')] if args.side else None
     if sdo:
         if args.mode == 'powered' or not args.side:
@@ -671,9 +692,8 @@ def main(argv=None):   # pragma: no cover - needs the robot
         backend = open_line(args.side, args.soem, args.igh, args.joints_file, args.calibration)
         backend.require_live_positions()
     else:
-        if args.mode == 'powered' and args.side:
-            ap.error('powered sweeps command every motor of the table: run them without --side')
-        backend = RosBackend(spec, motors=side_motors)
+        # powered --side: the spec IS the one leg (legs.launch.py side:=...), so commands carry its 6 motors
+        backend = RosBackend(spec, motors=None if args.mode == 'powered' else side_motors)
     thr = args.threshold_deg * DEG
     if args.mode == 'monitor':
         table = LiveTable()

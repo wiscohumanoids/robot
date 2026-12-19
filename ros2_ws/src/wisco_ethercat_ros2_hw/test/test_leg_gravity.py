@@ -125,3 +125,20 @@ def test_proposal_apply_round_trip(model, tmp_path):
     assert k['com'] == prop['links']['left_knee_link']['com_m'][1] and 'leg_gravity' in k['source']
     assert 'pelvis' in ov and len(k['inertia']) == 6
     assert open(numbers).read().count('\ncontrol:') == 1
+
+
+def test_one_leg_fit_uses_only_the_measured_joints(model):
+    """Bench with one leg: the other leg's joints are mock (0 torque); the fit must ignore them."""
+    rng = np.random.default_rng(11)
+    m, h = truth(model, rng)
+    Q = lg.pose_set(model, 'right', 30, rng)
+    right = [n for n in model.names if n.startswith('right_')]
+    T = []
+    for q in Q:
+        t = model.gravity(q, m, h) + rng.normal(0, 0.05, model.n)
+        t[[model.names.index(n) for n in model.names if n.startswith('left_')]] = 0.0     # not measured
+        T.append(t)
+    prop = lg.proposal(model, Q, T, measured=right)
+    assert prop['pass'] and sorted(prop['links']) == sorted(n + '_link' for n in right)
+    assert set(prop['held_out_rms_nm']['after']) == set(right)
+    assert max(prop['held_out_rms_nm']['after'].values()) < 0.1

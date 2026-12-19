@@ -1,0 +1,355 @@
+"""leg_autocal: calibrate ONE Wisco V1 leg, start to finish, stopping at the first problem.
+
+    leg_autocal --side right                     # the feedback stages, then the powered ones (asks before each)
+    leg_autocal --side right --from powered      # resume at the powered stages
+    leg_autocal --side right --until passive_rom # the passive stages only
+
+The leg hangs on the gantry, its line running under `legs.launch.py side:=right master:=N`. The stages, in order:
+
+  feedback only (the launch as started: enable_motion false, drives never switched on)
+    preflight         /joint_states live for the leg's six motors, every drive disabled, the launch's calibration known
+    directions        no motion: the operator moves each hip / knee joint the way the tool describes (forward, toes left,
+                      ...); the encoder must see the URDF's positive direction. Descriptions come from robot.urdf's
+                      axes, so they cannot disagree with the model. A flipped joint stops here: fix `direction` in
+                      tools/make_leg_table.py, regenerate, restart.
+    pose_zero         leg_zero pose: every motor zeroed from the zero pose (twice), a new calibration version
+    reload            the operator restarts the launch; the tool waits until it has loaded that version
+    ankle_directions  the same direction check for ankle pitch and roll, through linkage.py (needs the zeros)
+    passive_rom       leg_rom passive for this leg, report and test-log entry
+  powered (only after the operator restarts the launch with enable_motion:=true and types the confirmation)
+    hold              hold the hanging pose at low stiffness for 3 s: every drive enabled, no fault, tracking
+    powered_rom       leg_rom powered on the chosen joints (soft limits only, confirm near each)
+    gravity           static holds over a pose set and the mass / COM fit: a proposal to review (nothing applied)
+
+Nothing moves before the zeros exist: the zero pose is held by hand with the drives disabled, so every powered stage
+runs inside soft limits the controller enforces (no relative-coordinate mode is needed). Every stage writes what it
+measured; the run ends with a test-log entry.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import math
+import os
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+import numpy as np
+import yaml
+
+DEG = math.pi / 180.0
+FEEDBACK_STAGES = ('preflight', 'directions', 'pose_zero', 'reload', 'ankle_directions', 'passive_rom')
+POWERED_STAGES = ('hold', 'powered_rom', 'gravity')
+STAGES = FEEDBACK_STAGES + POWERED_STAGES
+MOVE_DEG = 15.0                  # how far the operator moves a joint for the direction check
+SEEN_DEG = 5.0                   # it must move at least this much to count
+SINGLE = ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee')
+ANKLE = ('ankle_pitch', 'ankle_roll')
+
+
+class StageFailed(RuntimeError):
+    pass
+
+
+# --------------------------------------------------------------------------- describing a joint's + direction
+
+def _urdf_chain(urdf_path):
+    """{joint: (origin at the zero pose, axis)} for robot.urdf (every leg joint origin has rpy 0)."""
+    root = ET.parse(urdf_path).getroot()
+    parent, info = {}, {}
+    for j in root.findall('joint'):
+        o = j.find('origin')
+        xyz = np.array([float(v) for v in (o.get('xyz') if o is not None else '0 0 0').split()])
+        a = j.find('axis')
+        axis = np.array([float(v) for v in (a.get('xyz') if a is not None else '1 0 0').split()])
+        child = j.find('child').get('link')
+        parent[child] = (j.find('parent').get('link'), xyz)
+        info[j.get('name')] = (j.find('parent').get('link'), xyz, axis, child)
+    origin = {}
+
+    def pos(link):
+        if link not in origin:
+            origin[link] = np.zeros(3) if link not in parent else pos(parent[link][0]) + parent[link][1]
+        return origin[link]
+    return {name: (pos(par) + xyz, axis, pos(child)) for name, (par, xyz, axis, child) in info.items()}
+
+
+def motion_words(joint, urdf_path=None):
+    """How to move `joint` by hand in its POSITIVE direction, in words (robot frame: x forward, y left, z up)."""
+    from .leg_rom import wisco_dir
+    chain = _urdf_chain(urdf_path or os.path.join(wisco_dir(), 'robot.urdf'))
+    side = joint.split('_')[0]
+    p, axis, _ = chain[joint]
+    foot = chain['%s_ankle_roll' % side][2]
+    toe = foot + np.array([0.12, 0.0, -0.04])
+    if joint.endswith('ankle_roll'):
+        edge = foot + np.array([0.0, 0.04, -0.04])
+        up = np.cross(axis, edge - p)[2] > 0
+        return 'tilt the foot so its %s edge (robot\'s %s) goes UP' % ('LEFT' if up else 'RIGHT',
+                                                                         'left' if up else 'right')
+    v = np.cross(axis, toe - p)
+    if abs(axis[2]) > 0.9:
+        return 'turn the toes toward the robot\'s %s' % ('LEFT' if v[1] > 0 else 'RIGHT')
+    k = int(np.argmax(np.abs(v)))
+    sgn = v[k] > 0
+    if joint.endswith('ankle_pitch'):
+        return 'lift the toes %s' % ('UP' if v[2] > 0 else 'DOWN')
+    if joint.endswith('knee'):
+        return 'bend the knee: the foot swings %s' % ('FORWARD' if v[0] > 0 else 'BACKWARD')
+    words = {0: ('FORWARD', 'BACKWARD'), 1: ('toward the robot\'s LEFT', 'toward the robot\'s RIGHT'),
+             2: ('UP', 'DOWN')}[k]
+    return 'swing the foot %s' % words[0 if sgn else 1]
+
+
+# --------------------------------------------------------------------------- stages
+
+def joint_angles(spec, backend):
+    st = backend.read()
+    return spec.joint_positions({m: s.q for m, s in st.items()}), st
+
+
+def check_direction(spec, backend, joint, ask=input, log=print, words=None, settle=None):
+    """The operator moves `joint` the described positive way; returns the measured change (rad). Raises StageFailed
+    when it went the other way (a flipped `direction`)."""
+    q0, st = joint_angles(spec, backend)
+    if any(s.enabled for s in st.values()):
+        raise StageFailed('a drive is enabled: the direction check is by hand, with the drives disabled')
+    ask('%s: %s by about %.0f deg, hold it there, then press Enter ' % (joint, words or motion_words(joint), MOVE_DEG))
+    if settle:
+        settle()
+    q1, _ = joint_angles(spec, backend)
+    d = q1[joint] - q0[joint]
+    if abs(d) < SEEN_DEG * DEG:
+        raise StageFailed('%s moved only %.1f deg: is it the right joint, and is its drive reporting? (repeat with '
+                          'a larger move)' % (joint, d / DEG))
+    if d < 0:
+        raise StageFailed('%s read %.1f deg for a move in its POSITIVE direction: its direction is flipped. Change '
+                          '`direction` for %s in robots/wisco_v1/tools/make_leg_table.py, regenerate legs.yaml, '
+                          'restart the launch and run again.' % (joint, d / DEG, joint))
+    log('  %s: %+.1f deg, direction ok' % (joint, d / DEG))
+    ask('  put %s back, then press Enter ' % joint)
+    return d
+
+
+def stage_directions(spec, backend, side, joints, ask=input, log=print, settle=None):
+    return {j: check_direction(spec, backend, '%s_%s' % (side, j), ask, log, settle=settle) for j in joints}
+
+
+def preflight(spec, backend, motors):
+    st = backend.read()
+    missing = [m for m in motors if m not in st]
+    if missing:
+        raise StageFailed('no /joint_states for %s: is legs.launch.py side:=... running?' % ', '.join(missing))
+    on = [m for m in motors if st[m].enabled]
+    if on:
+        raise StageFailed('%s enabled: start the feedback stages with enable_motion false' % ', '.join(on))
+    if all(st[m].q == 0.0 for m in motors):
+        raise StageFailed('every position reads exactly 0: the drives are not reporting (check the master number)')
+    faults = [m for m in motors if st[m].fault]
+    if faults:
+        raise StageFailed('%s report a fault' % ', '.join(faults))
+    return {m: st[m].q for m in motors}
+
+
+def wait_for_reload(path, read_in_use, timeout_s=600, poll=1.0, sleep=time.sleep, log=print):
+    """Wait until the launch has recorded loading `path` (it writes the in-use file at start)."""
+    log('Restart legs.launch.py now (Ctrl-C it and start it again, same arguments); waiting for it to load %s ...'
+        % os.path.basename(path))
+    end = time.monotonic() + timeout_s
+    while time.monotonic() < end:
+        found, cur = read_in_use()
+        if found and cur and os.path.realpath(cur) == os.path.realpath(path):
+            return True
+        sleep(poll)
+    raise StageFailed('the launch did not load %s within %d s' % (os.path.basename(path), timeout_s))
+
+
+def stage_hold(spec, backend, seconds=3.0, kp=10.0, kd=0.5, max_lag_deg=3.0):
+    """Hold where the leg hangs at low stiffness; every drive must be enabled, fault-free and tracking."""
+    st = backend.read()
+    target = {m: s.q for m, s in st.items()}
+    kps, kds = {m: kp for m in target}, {m: kd for m in target}
+    steps = max(1, int(seconds / backend.dt))
+    worst = 0.0
+    for _ in range(steps):
+        backend.command(target, kps, kds)
+        backend.wait()
+        st = backend.read()
+        bad = [m for m, s in st.items() if s.fault or not s.enabled]
+        if bad:
+            backend.release()
+            raise StageFailed('%s not enabled (or faulted) during the hold: is the launch running with '
+                              'enable_motion:=true?' % ', '.join(bad))
+        worst = max(worst, max(abs(st[m].q - target[m]) for m in target))
+    backend.release()
+    if worst > max_lag_deg * DEG:
+        raise StageFailed('the hold drifted %.1f deg: check the gains, the PDO mapping and the load' % (worst / DEG))
+    return worst
+
+
+def confirm_powered(stage, text, ask=input):
+    ans = ask('\nPOWERED STAGE %s: %s\nThe leg must hang free on the gantry, nobody near it. Type YES to run it: '
+              % (stage, text))
+    if ans.strip() != 'YES':
+        raise StageFailed('%s not confirmed: stopped' % stage)
+
+
+# --------------------------------------------------------------------------- the run
+
+def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (the stages are tested one by one)
+    from . import leg_zero as lz
+    from .leg_lines import read_in_use
+    from .leg_rom import (DEG as _D, RosBackend, SweepLimits, rom_report, run_passive, run_powered, side_spec,
+                          write_outputs)
+    side = args.side
+    first = STAGES.index(args.start)
+    last = STAGES.index(args.until)
+    todo = [s for i, s in enumerate(STAGES) if first <= i <= last]
+    done, results = [], {}
+    table = lz.LegTable()
+    motors = table.side_motors(side)
+
+    def calibration():
+        found, cur = read_in_use()
+        if not found:
+            raise StageFailed('cannot tell which calibration the launch loaded: start legs.launch.py from this '
+                              'checkout')
+        return cur
+
+    try:
+        if any(s in FEEDBACK_STAGES for s in todo):
+            calib = calibration()
+            from .leg_rom import LegSpec
+            spec = LegSpec(None, calib)
+            backend = RosBackend(spec, motors=motors)
+            for stage in [s for s in todo if s in FEEDBACK_STAGES]:
+                log('\n== %s ==' % stage)
+                if stage == 'preflight':
+                    results[stage] = {m: round(v / _D, 2) for m, v in preflight(spec, backend, motors).items()}
+                elif stage == 'directions':
+                    results[stage] = {j: round(v / _D, 1) for j, v in
+                                      stage_directions(spec, backend, side, SINGLE, ask, log,
+                                                       settle=lambda: [backend.wait() for _ in range(10)]).items()}
+                elif stage == 'pose_zero':
+                    seeds = {}
+                    if calib:
+                        seeds = (yaml.safe_load(open(calib)) or {}).get('zero_offsets_rad') or {}
+
+                    class _R(lz.Reader):
+                        def positions(self):
+                            return lz.capture_states(lambda: (backend.wait(), backend.read())[1], motors)
+                    zeros = lz.run_pose(table, _R(), side, seeds, ask=ask, log=log)
+                    calib = lz.write_calibration(table, zeros, previous=calib,
+                                                 extra={'zeroing': {'method': 'zero pose (leg_autocal)',
+                                                                    'motors': sorted(zeros)}})
+                    results[stage] = os.path.basename(calib)
+                    log('wrote %s' % calib)
+                elif stage == 'reload':
+                    wait_for_reload(calib or '', read_in_use, log=log)
+                    spec = LegSpec(None, calib)
+                    for _ in range(50):
+                        backend.wait()
+                    results[stage] = 'loaded'
+                elif stage == 'ankle_directions':
+                    results[stage] = {j: round(v / _D, 1) for j, v in
+                                      stage_directions(spec, backend, side, ANKLE, ask, log,
+                                                       settle=lambda: [backend.wait() for _ in range(10)]).items()}
+                elif stage == 'passive_rom':
+                    log('Move every joint of the %s leg by hand to both of its stops; recording for %d s.'
+                        % (side, args.rom_seconds))
+                    t_end = time.monotonic() + args.rom_seconds
+                    rec = run_passive(backend, spec, lambda r: time.monotonic() > t_end)
+                    only = [j.name for j in spec.joints if j.name.startswith(side + '_')]
+                    report, mism = rom_report(spec, rec.joint, 3 * _D, 'Passive ROM (leg_autocal)', only=only)
+                    log(report)
+                    paths = write_outputs(spec, 'passive', report, mism, {'mode': 'passive', 'joints': rec.joint},
+                                          data_dir=args.data_dir, log_entry=False)
+                    results[stage] = {'mismatches': len(mism), 'data': paths['data']}
+                done.append(stage)
+        powered = [s for s in todo if s in POWERED_STAGES]
+        if powered:
+            from .leg_lines import require_preflight
+            require_preflight(side)             # PDO mapping / encoder / rated current checked before any enable
+            log('\nRestart the launch for the powered stages:\n  ros2 launch wisco_ethercat_ros2_hw legs.launch.py '
+                'side:=%s master:=N enable_motion:=true' % side)
+            ask('Press Enter once it is running and the leg hangs free ')
+            calib = calibration()
+            spec = side_spec(side, None, calib)
+            backend = RosBackend(spec)
+            for stage in powered:
+                log('\n== %s ==' % stage)
+                if stage == 'hold':
+                    confirm_powered(stage, 'hold where the leg hangs, kp 10 Nm/rad, 3 s', ask)
+                    results[stage] = {'worst_lag_deg': round(stage_hold(spec, backend) / _D, 2)}
+                elif stage == 'powered_rom':
+                    joints = ['%s_%s' % (side, j) for j in args.rom_joints]
+                    confirm_powered(stage, 'slow sweeps (0.1 rad/s, 8 Nm cap) of %s toward their soft limits'
+                                    % ', '.join(joints), ask)
+                    res = run_powered(backend, spec, joints,
+                                      lambda j, e: ask('  %s: into the last 5 deg before %.1f deg? [y/N] '
+                                                       % (j, e / _D)).strip().lower() == 'y', SweepLimits(), log)
+                    results[stage] = [(r.joint, r.direction, r.stopped_by, round(r.reached / _D, 1)) for r in res]
+                    if any(r.stopped_by in ('fault', 'bus') for r in res):
+                        raise StageFailed('powered ROM stopped on %s' % res[-1].stopped_by)
+                elif stage == 'gravity':
+                    from . import leg_gravity as lg
+                    model = lg.LegModel()
+                    poses = lg.pose_set(model, side, args.gravity_poses)
+                    confirm_powered(stage, '%d static holds of the %s leg (hip pitch +/-60, roll -10..35, knee '
+                                    '0..100 deg)' % (len(poses), side), ask)
+                    rows = lg.collect(backend, spec, model, poses, log=log)
+                    measured = [n for n in model.names if n.startswith(side + '_')]
+                    prop = lg.proposal(model, [np.array(r['q']) for r in rows], [np.array(r['tau']) for r in rows],
+                                       measured=measured)
+                    out = os.path.join(args.data_dir, 'leg_gravity_proposal_%s_%s.yaml'
+                                       % (side, datetime.datetime.now().strftime('%Y%m%d_%H%M%S')))
+                    os.makedirs(args.data_dir, exist_ok=True)
+                    yaml.safe_dump({'holds': rows, 'measured': measured, 'proposal': prop}, open(out, 'w'),
+                                   sort_keys=False)
+                    log(lg.review_text(prop))
+                    results[stage] = {'proposal': out, 'pass': prop['pass']}
+                done.append(stage)
+        status = 'complete'
+    except (StageFailed, RuntimeError) as e:
+        status = 'STOPPED: %s' % e
+        log('\n' + status)
+    except KeyboardInterrupt:
+        status = 'STOPPED by the operator'
+        log('\n' + status)
+    summary = 'leg_autocal %s leg: %s. Stages done: %s.' % (side, status, ', '.join(done) or 'none')
+    log('\n' + summary)
+    if not args.no_log_entry:
+        import importlib.util
+        from .leg_rom import wisco_dir
+        spec_ = importlib.util.spec_from_file_location('ne', os.path.join(wisco_dir(), 'test_logs', 'new_entry.py'))
+        ne = importlib.util.module_from_spec(spec_)
+        spec_.loader.exec_module(ne)
+        found, cur = read_in_use()
+        log(ne.create_entry('%s leg autocal' % side, phase='4/5: zeroing and powered checks', results=summary,
+                            calibration=cur, extra='## Stage results\n\n```yaml\n%s```\n'
+                            % yaml.safe_dump(results, sort_keys=False)))
+    return 0 if status == 'complete' else 1
+
+
+def main(argv=None):   # pragma: no cover - interactive, needs the robot
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--side', choices=['left', 'right'], required=True)
+    ap.add_argument('--from', dest='start', choices=STAGES + ('powered',), default=STAGES[0],
+                    help="the stage to start at ('powered' = the first powered stage)")
+    ap.add_argument('--until', choices=STAGES, default=STAGES[-1])
+    ap.add_argument('--rom-seconds', type=int, default=120)
+    ap.add_argument('--rom-joints', nargs='+', default=['knee'],
+                    help='powered ROM joints, without the side prefix (default: knee)')
+    ap.add_argument('--gravity-poses', type=int, default=16)
+    ap.add_argument('--data-dir', default=os.path.expanduser('~/leg_logs'))
+    ap.add_argument('--no-log-entry', action='store_true')
+    args = ap.parse_args(argv)
+    if args.start == 'powered':
+        args.start = POWERED_STAGES[0]
+    return run(args)
+
+
+if __name__ == '__main__':   # pragma: no cover
+    sys.exit(main())

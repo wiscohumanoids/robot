@@ -359,6 +359,8 @@ def main(argv=None):   # pragma: no cover - needs a drive line
         text, errors = preflight(line)
         print(text)
         status = 1 if errors else 0
+        from .leg_lines import record_preflight
+        record_preflight(args.side, errors)
         line.require_disabled()
         if args.step == 'monitor':
             line.require_live_positions()

@@ -179,3 +179,19 @@ def test_in_use_record(tmp_path):
     assert leg_lines.read_in_use(str(f)) == (True, None)
     leg_lines.write_in_use('/x/2026-12-18_v1.yaml', str(f))
     assert leg_lines.read_in_use(str(f)) == (True, '/x/2026-12-18_v1.yaml')
+
+
+def test_preflight_gate(tmp_path):
+    from wisco_ethercat_ros2_hw import leg_lines
+    f = str(tmp_path / 'pf.yaml')
+    with pytest.raises(RuntimeError, match='no preflight'):
+        leg_lines.require_preflight('right', path=f)
+    leg_lines.record_preflight('right', ['right_knee 0x1601 MISMATCH'], path=f, now=1000.0)
+    with pytest.raises(RuntimeError, match='failed: right_knee 0x1601'):
+        leg_lines.require_preflight('right', path=f, now=1001.0)
+    leg_lines.record_preflight('right', [], path=f, now=1000.0)
+    leg_lines.require_preflight('right', path=f, now=1001.0)
+    with pytest.raises(RuntimeError, match='older'):
+        leg_lines.require_preflight('right', path=f, now=1000.0 + 25 * 3600)
+    with pytest.raises(RuntimeError, match='no preflight for the left'):
+        leg_lines.require_preflight('left', path=f, now=1001.0)

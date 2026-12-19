@@ -95,17 +95,19 @@ class LegModel:
         return Ym @ (m0 if m is None else m) + Yh @ (h0 if h is None else h)
 
 
-def fit(model: LegModel, Q, T, weight=PRIOR_WEIGHT, total_mass=None):
+def fit(model: LegModel, Q, T, weight=PRIOR_WEIGHT, total_mass=None, measured=None):
     """Bounded ridge fit of (m, h) toward the model's own values. Returns m, h, singular values, identifiable rows.
 
     On a fixed base a link's mass trades against its first moment along the chain, so single masses are only partly
     identifiable; the weighed total (total_mass, kg, default: the prior's total, which the CAD matched to the scale)
-    is added as a heavy row, and each COM may move at most COM_SHIFT_MAX from the CAD."""
+    is added as a heavy row, and each COM may move at most COM_SHIFT_MAX from the CAD. measured: the joints whose
+    torques the holds measured (one leg on the bench); the others' bodies stay at the prior."""
     from scipy.optimize import lsq_linear
     m0, h0 = model.params()
+    idx = list(range(model.n)) if measured is None else [model.names.index(j) for j in measured]
     scale = np.maximum(np.ptp(np.array([model.gravity(q) for q in Q]), axis=0), 0.2)   # per joint, Nm
-    A = np.vstack([np.hstack(model.regressor(q)) / scale[:, None] for q in Q])
-    b = np.concatenate([t / scale for t in T])
+    A = np.vstack([np.hstack(model.regressor(q))[idx] / scale[idx, None] for q in Q])
+    b = np.concatenate([np.asarray(t)[idx] / scale[idx] for t in T])
     prior = np.concatenate([m0, h0])
     # columns normalized first, so the ridge treats kg and kg m alike: a parameter the poses see well follows the
     # data, one they barely see stays at the CAD prior
@@ -188,8 +190,9 @@ def collect(backend, spec, model: LegModel, poses, kp=60.0, kd=2.0, hold_s=HOLD_
             jq = spec.joint_positions(mq)
             jt = {m: s.tau for m, s in st.items()}
             jt.update(ankle_joint_torques(spec, jt, jq))
-            taus.append([jt[n] for n in model.names])
-            qs.append([jq[n] for n in model.names])
+            # one leg on the bench: the other leg's joints are mock (0) and not measured
+            taus.append([jt.get(n, 0.0) for n in model.names])
+            qs.append([jq.get(n, 0.0) for n in model.names])
         rows.append({'q': np.mean(qs, axis=0).tolist(), 'tau': np.mean(taus, axis=0).tolist()})
         log('  pose %d/%d held' % (k + 1, len(poses)))
     backend.release()
@@ -202,17 +205,22 @@ def link_of(joint):
     return joint + '_link'
 
 
-def proposal(model: LegModel, Q, T, n_test=None):
-    """Fit on all but n_test poses, test on those. Returns the proposal dict."""
+def proposal(model: LegModel, Q, T, n_test=None, measured=None):
+    """Fit on all but n_test poses, test on those. measured: the joints the holds measured (default all). Returns the
+    proposal dict (links of the measured joints only)."""
     n_test = n_test if n_test is not None else max(1, len(Q) // 5)
     Qf, Tf, Qt, Tt = Q[:-n_test], T[:-n_test], Q[-n_test:], T[-n_test:]
-    m, h, sv, rows = fit(model, Qf, Tf)
+    m, h, sv, rows = fit(model, Qf, Tf, measured=measured)
     m0, h0 = model.params()
-    peak = np.max(np.abs([model.gravity(q) for q in Q]), axis=0)
-    before = np.sqrt(np.mean([(t - model.gravity(q)) ** 2 for q, t in zip(Qt, Tt)], axis=0))
-    after = np.sqrt(np.mean([(t - model.gravity(q, m, h)) ** 2 for q, t in zip(Qt, Tt)], axis=0))
+    idx = list(range(model.n)) if measured is None else [model.names.index(j) for j in measured]
+    names = [model.names[i] for i in idx]
+    peak = np.max(np.abs([model.gravity(q) for q in Q]), axis=0)[idx]
+    before = np.sqrt(np.mean([(np.asarray(t) - model.gravity(q))[idx] ** 2 for q, t in zip(Qt, Tt)], axis=0))
+    after = np.sqrt(np.mean([(np.asarray(t) - model.gravity(q, m, h))[idx] ** 2 for q, t in zip(Qt, Tt)], axis=0))
     links = {}
     for k, j in enumerate(model.names):
+        if k not in idx:
+            continue
         c0, c1 = h0[3 * k:3 * k + 3] / m0[k], h[3 * k:3 * k + 3] / m[k]
         links[link_of(j)] = {'mass_kg': [round(float(m0[k]), 4), round(float(m[k]), 4)],
                              'com_m': [np.round(c0, 4).tolist(), np.round(c1, 4).tolist()],
@@ -220,8 +228,8 @@ def proposal(model: LegModel, Q, T, n_test=None):
     ok = bool(np.all(after <= np.maximum(PASS_FRACTION * peak, PASS_FLOOR_NM)))
     return {'method': 'leg_gravity: static holds, ridge toward the CAD prior (cad_legs_v2_inertials.json)',
             'poses_fit': len(Qf), 'poses_test': len(Qt), 'identifiable_directions': int(len(rows)),
-            'held_out_rms_nm': {'before': dict(zip(model.names, np.round(before, 3).tolist())),
-                                'after': dict(zip(model.names, np.round(after, 3).tolist()))},
+            'held_out_rms_nm': {'before': dict(zip(names, np.round(before, 3).tolist())),
+                                'after': dict(zip(names, np.round(after, 3).tolist()))},
             'pass': ok, 'total_mass_kg': [round(float(m0.sum()), 3), round(float(m.sum()), 3)], 'links': links}
 
 
@@ -263,7 +271,9 @@ def apply(prop, numbers_path=None, sync=True):
 def main(argv=None):   # pragma: no cover - CLI; collect needs the robot
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('step', choices=['poses', 'collect', 'fit', 'apply'])
-    ap.add_argument('--side', choices=['left', 'right'], default='left')
+    ap.add_argument('--side', choices=['left', 'right'], default='left', help='poses: the leg the poses move')
+    ap.add_argument('--only-side', choices=['left', 'right'], default=None,
+                    help='collect: the launch runs only this leg (legs.launch.py side:=...)')
     ap.add_argument('--count', type=int, default=24)
     ap.add_argument('--poses')
     ap.add_argument('--data')
@@ -275,14 +285,16 @@ def main(argv=None):   # pragma: no cover - CLI; collect needs the robot
         P = [p.tolist() for p in pose_set(model, args.side, args.count)]
         yaml.safe_dump({'joints': model.names, 'poses': P}, open(args.out, 'w'))
     elif args.step == 'collect':
-        from .leg_rom import LegSpec, RosBackend
-        spec = LegSpec()
+        from .leg_rom import RosBackend, side_spec
+        spec = side_spec(args.only_side)            # one leg: legs.launch.py side:=... (its 6 motors)
         P = [np.array(p) for p in yaml.safe_load(open(args.poses))['poses']]
         rows = collect(RosBackend(spec), spec, model, P)
-        yaml.safe_dump({'joints': model.names, 'holds': rows}, open(args.out, 'w'))
+        measured = [n for n in model.names if not args.only_side or n.startswith(args.only_side + '_')]
+        yaml.safe_dump({'joints': model.names, 'measured': measured, 'holds': rows}, open(args.out, 'w'))
     elif args.step == 'fit':
         d = yaml.safe_load(open(args.data))
-        prop = proposal(model, [np.array(r['q']) for r in d['holds']], [np.array(r['tau']) for r in d['holds']])
+        prop = proposal(model, [np.array(r['q']) for r in d['holds']], [np.array(r['tau']) for r in d['holds']],
+                        measured=d.get('measured'))
         print(review_text(prop))
         yaml.safe_dump(prop, open(args.out, 'w'), sort_keys=False)
         print('review it, then: leg_gravity apply --proposal', args.out)

@@ -147,6 +147,26 @@ calibration it loaded in `~/.ros/wisco_legs_calibration_in_use`; `leg_zero` star
 launch after every new calibration version. `--igh` / `--soem` on the position tools refuse a line whose positions all
 read 0.
 
+**Or all of it in one go: `leg_autocal --side right`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
+order and stops at the first problem, with a test-log entry at the end:
+
+| Stage | Launch | What |
+|---|---|---|
+| preflight | feedback only | the leg's six motors live, all disabled, no faults, the launch's calibration known |
+| directions | feedback only | by hand, no motion: move each hip/knee joint the way it says ("swing the foot FORWARD"); the encoder must see the URDF's positive direction (a flipped `direction` stops here) |
+| pose_zero | feedback only | `leg_zero pose`, a new calibration version |
+| reload | restart it | waits until the restarted launch has loaded that version |
+| ankle_directions | feedback only | the same check for ankle pitch and roll, through the linkage |
+| passive_rom | feedback only | move every joint to both stops; report vs URDF / design / soft limits |
+| hold | `enable_motion:=true` | hold the hanging pose at kp 10 Nm/rad for 3 s: enabled, no fault, tracking |
+| powered_rom | `enable_motion:=true` | `leg_rom powered` on `--rom-joints` (default the knee), soft limits only |
+| gravity | `enable_motion:=true` | static holds and the mass / COM fit: a proposal to review, nothing applied |
+
+Each powered stage needs the operator to type YES, and they refuse to start without a passing `leg_soem scan` of that
+leg in the last 24 h (PDO mapping, encoder, rated current; `~/.ros/wisco_legs_preflight.yaml`). Nothing moves
+before the zeros exist (they come from the zero pose, held by hand), so no relative-coordinate mode is needed.
+`--from powered` resumes at the powered stages; `--until passive_rom` stops before them.
+
 **1. Zeroing, `leg_zero`.** `pose` first: the hips have no hard stop a hanging leg can reach on the gantry (their
 design stops are near +/-160 deg), so every motor is zeroed from the zero pose, held twice (re-placed in between,
 must repeat within 0.5 deg). With the foot flat the ankle motors read the cranks' zero-pose angles, so `pose` zeros
