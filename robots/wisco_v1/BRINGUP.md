@@ -77,6 +77,17 @@ user, logged in `test_logs/`.
 - [ ] Move each joint by hand. The right motor moves, the sign matches the URDF (`direction`), and
       `/joint_states` updates for every motor.
 - [ ] Unplug one line while both run: both hardware blocks report the loss and stop (expected FATAL in the log).
+- [ ] **Link under motion (gate for every powered stage).** On 2026-12-18 the right line dropped while the leg was swept by
+      hand: the kernel logged `Working counter changed to 0/18` from 13:32, up to 9 per minute, then the bus-loss latch
+      tripped (`working counter incomplete for 20 cycles`), and the Pi's `enP4p65s0` lost carrier (7 changes since
+      boot). Most likely the cable or connector at the Pi or at drive 1 IN is pulled as the leg moves. Powered, a dropout
+      drops the leg: every drive faults through its SM watchdog and goes limp, and no tool can bring it back. So:
+      strain-relieve the cable at the Pi and at each drive's IN/OUT so that no leg motion pulls on a connector. Then,
+      with the feedback launch up, sweep every joint by hand through its full range twice while a second terminal runs
+      `sudo dmesg -w | grep -iE "working counter|link"`. Pass: no working-counter change, the link stays UP, and these
+      read the same before and after:
+      `cat /sys/class/net/<line>/carrier_changes` and `ethercat master -m N | grep -E "Link|Lost frames"`.
+      Repeat after any re-cabling. Readings taken during dropouts are not data: re-measure them.
 - [ ] Fill in each motor's `serial`.
 - [x] 0x6075 rated current on the right leg: X6-60 and X4-36 match; X8-150 read 24880 mA = the datasheet's 17.6 A rms,
       table corrected (it had a derived 14.48 A). Left leg: check with `scan`.
@@ -88,6 +99,9 @@ user, logged in `test_logs/`.
       feedback launch). How it was checked: the datasheet lists a 17/19-bit dual encoder and the drives have no 0x608F:
       move hip pitch / roll / knee a known 90 deg by hand under `leg_rom monitor` (feedback launch): it must read
       90 deg (22.5 or 360 deg means counts_per_rev is wrong). Before zeroing.
+- [ ] Hip roll and knee `counts_per_rev`: the same 90 deg check, on a clean link. The 2026-12-18 hand-sweep spans
+      (hip roll 830, knee 674 deg, i.e. 4x the design) looked like a 19-bit encoder, but they were read during the
+      EtherCAT dropouts above, so they are not evidence. Change nothing until the re-measure.
 
 ### Phase 3: passive ROM (HW, drives disabled)
 - [ ] `leg_rom passive`: move every joint to both stops by hand. Ankles and waist are reported as pitch/roll
@@ -106,6 +120,7 @@ user, logged in `test_logs/`.
 - [ ] Repeat passive ROM with the zeros applied.
 
 ### Phase 5: powered checks, one joint at a time (HW, leg hanging on a gantry)
+- [ ] Only after the Phase 2 link-under-motion check passes on the same cabling: a dropout mid-move drops the leg.
 - [ ] `legs.launch.py enable_motion:=true`. Mode 5 hold at low kp, one leg at a time.
 - [ ] `leg_rom powered`: slow sweeps (0.1 rad/s, low torque cap), each joint toward its soft limits. The operator
       confirms before the last few degrees. The tool never commands past a soft limit.
@@ -167,6 +182,8 @@ stop: where the table puts it from hanging +/-15 deg; second: the table span + 5
 held (+/-2 deg windows) until their zeros exist.
 
 **Safety rules every powered tool follows** (review of 2026-12-18, `test/test_leg_review_fixes.py`):
+- None of them survives a lost link. If the EtherCAT link drops, the drives fault and the leg goes limp. That is why
+  the Phase 2 link-under-motion check gates every powered stage.
 - The last command is re-sent while the tool is blocked (a prompt, a fit): SafeCommandController would otherwise drop
   to a damped hold after 50 ms and a posed leg would fall. Commands stop (damped) only at the hanging pose.
 - Every joint is planned and confirmed before anything moves; any abort, exception or Ctrl-C brings the leg back to
@@ -274,4 +291,6 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   report checks measured ranges against these too. Hip pitch ±160°, hip roll 160° out / 35° in, hip yaw ±158°, knee
   160° bend / 5° forward and ankle roll ±15° all match `robot.urdf`. **Ankle pitch differs:** the design is 45° up /
   35° down, but the URDF lower limit is -0.546 rad (31.3° down), the linkage's reach in `model/ankle_linkage.json`.
-  Passive ROM decides which one is right. Sign convention (pitch up = +) is to be confirmed in Phase 2.
+  Passive ROM decides which one is right. Sign convention (pitch up = +) is to be confirmed in Phase 2. The 2026-12-18 right-leg hand sweep measured hip pitch at about
+  182 deg and hip yaw at about 101 deg, against the design's 320 and 316. Those readings were taken during EtherCAT
+  dropouts, so confirm them on a clean link before changing `DESIGN_RANGE_DEG`.

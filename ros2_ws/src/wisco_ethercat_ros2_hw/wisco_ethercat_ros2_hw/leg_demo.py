@@ -10,8 +10,12 @@ loaded: the launch refuses motion otherwise).
 What it does: reads where the leg hangs now; refuses unless every drive is enabled and fault-free and every motor is
 inside its calibration window (the controller would clamp a target outside it); asks for a typed YES; then moves ONLY
 hip pitch, slowly (0.1 rad/s), by --lift-deg from where it is (no zero is used), holds it, and brings it back. Only
-hip pitch: its encoder scale is confirmed (a 90 deg hand swing read 96 deg); hip roll and the knee probably read 4x
-(19-bit encoders, 2026-12-18) until counts_per_rev is fixed per motor, so commanding them in degrees would be wrong.
+hip pitch: its encoder scale is confirmed (a 90 deg hand swing read 96 deg). Hip roll's and the knee's are not yet:
+the 2026-12-18 sweep that suggested 4x ran during EtherCAT dropouts (BRINGUP.md, Phase 2). Until they are confirmed,
+a command to them in degrees may be wrong.
+
+Run it only after BRINGUP's link-under-motion check passes. A dropout mid-move drops the leg: the drives fault and go
+limp, and no software can bring it back.
 
 Safety: the stop search's push (leg_stop_search.Searcher: kp within the controller's max_kp plus a ramped feedforward,
 capped at the CAD gravity of the lift + 5 Nm), the last command re-sent while anything blocks (CommandKeeper), every
