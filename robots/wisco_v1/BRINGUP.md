@@ -113,6 +113,23 @@ MOTOR (folded into the drives' PDO scaling, `q = direction * raw - zero`), `join
 16 hex) and, after a linkage fit, `ankle_linkage` (fitted rod lengths and the fit residual). `legs.launch.py` loads the
 newest version.
 
+**Running it on the Pi (over SSH), no ROS build needed.** Every step below that reads with the drives disabled runs
+from this checkout through `tools/legs_calib.sh`, read-only (SDO; nothing is ever written to a drive):
+
+```bash
+robots/wisco_v1/tools/legs_calib.sh setup                                 # once: ~/wisco-legs-venv
+robots/wisco_v1/tools/legs_calib.sh leg_soem scan    --side left --igh 0  # drive order, vendor, 0x6075, all disabled?
+robots/wisco_v1/tools/legs_calib.sh leg_soem monitor --side left --igh 0  # move each joint by hand: right row, right sign?
+robots/wisco_v1/tools/legs_calib.sh leg_rom  passive --side left --igh 0 --duration 120
+robots/wisco_v1/tools/legs_calib.sh leg_zero stops   --side left --igh 0  # add --upper left_knee etc. for the other stop
+robots/wisco_v1/tools/legs_calib.sh leg_zero check   --side left --igh 0
+```
+
+`--igh N` reads through the installed IgH master N (0 = left line, 1 = right; stop `legs.launch.py` first: the tool
+refuses an active master). Without IgH on that port, `--soem IFNAME` reads it with SOEM instead (also from a laptop,
+one leg line at a time). `scan` must list the 6 drives in `legs.yaml` order before zeroing; `monitor` is how the
+directions get checked (fix `direction` in `tools/make_leg_table.py`, regenerate, then zero).
+
 **1. Zeroing, `leg_zero`** (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
 `zero_from_hits`; the arm's powered stop search is not ported: a hanging leg is heavy and nothing here moves a motor).
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within

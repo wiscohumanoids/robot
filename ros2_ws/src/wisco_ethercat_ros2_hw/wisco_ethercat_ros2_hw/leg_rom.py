@@ -618,9 +618,24 @@ def main(argv=None):   # pragma: no cover - needs the robot
     ap.add_argument('--no-log-entry', action='store_true')
     ap.add_argument('--operator', default='')
     ap.add_argument('--setup', default='')
+    ap.add_argument('--soem', metavar='IFNAME', default=None,
+                    help='passive: read one leg line on this PC port (read-only SOEM, no ROS), with --side')
+    ap.add_argument('--igh', metavar='MASTER', default=None,
+                    help='passive: read one leg line through this idle IgH master (read-only), with --side')
+    ap.add_argument('--side', choices=['left', 'right'], default=None)
     args = ap.parse_args(argv)
+    if args.calibration is None:
+        from .leg_zero import LegTable, latest_calibration
+        args.calibration = latest_calibration(LegTable(args.joints_file).calib_dir)
+    print('calibration: %s' % (args.calibration or 'none (raw encoder zeros)'))
     spec = LegSpec(args.joints_file, args.calibration, args.soft_inset_deg * DEG)
-    backend = RosBackend(spec)
+    if args.soem or args.igh is not None:
+        if args.mode != 'passive' or not args.side:
+            ap.error('--soem / --igh are read-only: passive mode with --side only')
+        from .leg_soem import open_line
+        backend = open_line(args.side, args.soem, args.igh, args.joints_file, args.calibration)
+    else:
+        backend = RosBackend(spec)
     thr = args.threshold_deg * DEG
     if args.mode == 'passive':
         import select
@@ -633,7 +648,8 @@ def main(argv=None):   # pragma: no cover - needs the robot
             return bool(select.select([sys.stdin], [], [], 0)[0]) and sys.stdin.readline() is not None
 
         rec = run_passive(backend, spec, done)
-        report, mismatches = rom_report(spec, rec.joint, thr, 'Passive ROM')
+        only = [j.name for j in spec.joints if j.name.startswith(args.side + '_')] if args.side else None
+        report, mismatches = rom_report(spec, rec.joint, thr, 'Passive ROM', only=only)
         if rec.unsolved:
             report += '\n%d sample(s) had ankle motor readings the linkage cannot reach (zeros or directions?).\n' \
                 % rec.unsolved

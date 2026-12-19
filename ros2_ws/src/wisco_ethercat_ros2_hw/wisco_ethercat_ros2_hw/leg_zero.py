@@ -289,6 +289,10 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap.add_argument('--calibration', default=None, help='calibration the readings use (default: newest)')
     ap.add_argument('--data', default=None, help='fit: check data YAML written by `check`')
     ap.add_argument('--upper', action='append', default=[], help='stops: seat this joint at its upper stop')
+    ap.add_argument('--soem', metavar='IFNAME', default=None,
+                    help='read the leg line directly on this PC port (read-only SOEM, no ROS): e.g. enp6s0')
+    ap.add_argument('--igh', metavar='MASTER', default=None,
+                    help='read the leg line through this idle IgH master (read-only `ethercat upload`; 0 = left)')
     args = ap.parse_args(argv)
     table = LegTable(args.joints_file)
     calib = args.calibration or latest_calibration(table.calib_dir)
@@ -308,15 +312,29 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
             print(write_calibration(table, zeros, previous=calib,
                                     extra={'ankle_linkage': {mech_name: res}}))
         return 0
-    from .leg_rom import LegSpec, RosBackend
-    backend = RosBackend(LegSpec(args.joints_file, calib))
+    if args.soem or args.igh is not None:
+        from .leg_soem import open_line
+        line = open_line(args.side, args.soem, args.igh, args.joints_file, calib)
+        line.require_disabled()
+        _, errors = line.rated_current_check()
+        if errors:
+            raise SystemExit('rated current (0x6075) does not match the model table:\n  ' + '\n  '.join(errors))
 
-    class _R(Reader):
-        def positions(self):
-            return {m: s.q for m, s in backend.read().items()}
-    reader = _R()
-    if any(s.enabled for s in backend.read().values()):
-        raise SystemExit('Zeroing reads with the drives DISABLED: restart legs.launch.py without enable_motion.')
+        class _R(Reader):
+            def positions(self):
+                return line.capture()          # 20 samples, refused if anything moved or is enabled
+        reader = _R()
+    else:
+        from .leg_rom import LegSpec, RosBackend
+        backend = RosBackend(LegSpec(args.joints_file, calib))
+
+        class _R(Reader):
+            def positions(self):
+                return {m: s.q for m, s in backend.read().items()}
+        reader = _R()
+        if any(s.enabled for s in backend.read().values()):
+            raise SystemExit('Zeroing reads with the drives DISABLED: restart legs.launch.py without enable_motion.')
+    print('reading with calibration: %s' % (calib or 'none (raw encoder zeros)'))
     if args.step == 'stops':
         zeros = run_stops(table, reader, args.side, seeds, {j: 'upper' for j in args.upper})
         print(write_calibration(table, zeros, previous=calib))

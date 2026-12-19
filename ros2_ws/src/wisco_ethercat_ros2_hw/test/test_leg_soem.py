@@ -1,0 +1,214 @@
+"""Read-only SOEM leg line (wisco_ethercat_ros2_hw/leg_soem.py) against a fake pysoem master: nothing is ever written
+and process data never starts, the line is checked (count, vendor, enabled drives), angles use the hardware
+interface's scaling, and leg_zero / leg_rom passive run end to end on it."""
+
+import math
+import os
+import struct
+import sys
+
+import numpy as np
+import pytest
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from wisco_ethercat_ros2_hw import leg_soem, leg_zero  # noqa: E402
+from wisco_ethercat_ros2_hw.leg_rom import LegSpec, RangeRecorder, run_passive  # noqa: E402
+
+RPC = {'x8_150': 2 * math.pi / 131072, 'x6_60': 2 * math.pi / 131072, 'x4_36': 2 * math.pi / 262144}
+
+
+class FakeSlave:
+    def __init__(self, bus, man=leg_soem.VENDOR_ID, rated_ma=0):
+        self.bus, self.man, self.id, self.rated = bus, man, 0, rated_ma
+        self.counts, self.status = 0, 0x0250          # switch-on disabled
+
+    def sdo_read(self, index, sub=0, *a, **k):
+        if sub != 0:
+            raise AssertionError('unexpected subindex')
+        if index == 0x6064:
+            return struct.pack('<i', int(self.counts))
+        if index == 0x6041:
+            return struct.pack('<H', self.status)
+        if index == 0x6061:
+            return struct.pack('<b', 0)
+        if index == 0x603F:
+            return struct.pack('<H', 0)
+        if index == 0x6075:
+            return struct.pack('<i', self.rated)
+        raise AssertionError('unexpected read 0x%04x' % index)
+
+    def sdo_write(self, *a, **k):
+        raise AssertionError('the SOEM line must never write')
+
+
+class FakeMaster:
+    def __init__(self, slaves):
+        self.slaves, self.calls = slaves, []
+
+    def config_init(self, *a, **k):
+        self.calls.append('config_init')
+        return len(self.slaves)
+
+    def close(self):
+        self.calls.append('close')
+
+    def __getattr__(self, name):          # config_map, write_state, send_processdata, ...: forbidden
+        raise AssertionError('forbidden master call: %s' % name)
+
+
+def make_line(side='left', n=6, man=leg_soem.VENDOR_ID, calibration=None, rated=True):
+    t = leg_zero.LegTable()
+    rows = [r for r in t.table['joints'] if r['master'] == (0 if side == 'left' else 1)]
+    models = yaml.safe_load(open(os.path.join(ROOT, 'config', 'actuator_models.yaml')))['models']
+    slaves = [FakeSlave(k, man, int(round(models[r['model']]['rated_current_a'] * math.sqrt(2) * 1000))
+                        if rated else 1) for k, r in enumerate(rows[:n])]
+    master = FakeMaster(slaves)
+    return leg_soem.SoemLine('fake0', side, calibration_file=calibration, master=master), master
+
+
+def test_line_is_checked_and_read_only():
+    line, master = make_line()
+    assert line.motors == ['left_hip_pitch', 'left_hip_roll', 'left_hip_yaw', 'left_knee',
+                           'left_ankle_motor_a', 'left_ankle_motor_b']
+    out, errors = line.rated_current_check()
+    assert not errors and all('ok' in o for o in out)
+    assert 'bus 3  left_knee' in leg_soem.scan_text(line)
+    with pytest.raises(leg_soem.ReadOnlyError):
+        line.command({}, {}, {})
+    line.close()
+    assert master.calls == ['config_init', 'close']
+    with pytest.raises(RuntimeError, match='5 drives answer'):
+        make_line(n=5)
+    with pytest.raises(RuntimeError, match='not MyActuator'):
+        make_line(man=0x1234)
+    line, _ = make_line(rated=False)
+    _, errors = line.rated_current_check()
+    assert errors and all('x8_150' not in e for e in errors)          # the x8_150 rating is only a warning
+
+
+def test_enabled_drive_stops_everything():
+    line, master = make_line()
+    master.slaves[2].status = 0x0237                                   # operation enabled
+    with pytest.raises(leg_soem.ReadOnlyError, match='left_hip_yaw'):
+        line.require_disabled()
+    with pytest.raises(leg_soem.ReadOnlyError):
+        line.capture(samples=2, spacing=0)
+
+
+def test_angles_use_the_calibration_scaling(tmp_path):
+    cal = tmp_path / 'cal.yaml'
+    cal.write_text(yaml.safe_dump({'version': 1, 'zero_offsets_rad': {'left_knee': 0.25}}))
+    line, master = make_line(calibration=str(cal))
+    master.slaves[3].counts = 10000
+    q = line.positions()['left_knee']
+    assert q == pytest.approx(10000 * RPC['x8_150'] - 0.25)
+
+
+def test_capture_refuses_motion():
+    line, master = make_line()
+    ticks = iter(range(10 ** 6))
+
+    def moving(index, sub=0, *a, **k):
+        if index == 0x6064:
+            return struct.pack('<i', next(ticks) * 50)
+        return FakeSlave.sdo_read(master.slaves[0], index, sub)
+    master.slaves[0].sdo_read = moving
+    with pytest.raises(RuntimeError, match='moved during the capture'):
+        line.capture(samples=5, spacing=0)
+
+
+def test_leg_zero_stops_end_to_end_on_soem(tmp_path):
+    """Hand-seated stops read through the SOEM line give the true zeros (to an encoder count)."""
+    table = leg_zero.LegTable()
+    for m in table.mechs.values():
+        m['crank_stops_rad'] = [-0.9, 1.2]
+    line, master = make_line()
+    rng = np.random.default_rng(4)
+    true_zero = {m: float(rng.uniform(-0.3, 0.3)) for m in line.motors}
+
+    def seat(motor, q_true):
+        k = line.motors.index(motor)
+        master.slaves[k].counts = round((q_true + true_zero[motor]) / line.joints[k].rad_per_count)
+
+    def operator(prompt):
+        if 'crank of' in prompt:
+            motor = prompt.split('crank of ')[1].split(' ')[0]
+            mech = prompt.split(':')[0]
+            seat(motor, [-0.9, 1.2][table.mechs[mech]['motors'].index(motor)])
+        elif 'seat it' in prompt:
+            j = prompt.split(' at its ')[0]
+            seat(j, table.stop_reference(j, 'lower'))
+        return ''
+
+    class Reader(leg_zero.Reader):
+        def positions(self):
+            return line.capture(samples=2, spacing=0)
+    zeros = leg_zero.run_stops(table, Reader(), 'left', {}, ask=operator, log=lambda *_: None)
+    for m in line.motors:
+        assert zeros[m] == pytest.approx(true_zero[m], abs=2 * RPC['x8_150'])
+    table.calib_dir = str(tmp_path)
+    path = leg_zero.write_calibration(table, zeros)
+    line2, master2 = make_line(calibration=path)
+    for k, m in enumerate(line2.motors):
+        master2.slaves[k].counts = master.slaves[k].counts
+    assert line2.positions()['left_knee'] == pytest.approx(table.stop_reference('left_knee', 'lower'),
+                                                           abs=2 * RPC['x8_150'])
+
+
+def test_leg_rom_passive_on_soem():
+    line, master = make_line()
+    line.dt = 0.0
+    spec = LegSpec()
+    knee = line.motors.index('left_knee')
+    path = iter(np.linspace(0, 2.0, 30).tolist() + [0.5])
+
+    def done(rec):
+        try:
+            master.slaves[knee].counts = round(next(path) / RPC['x8_150'])
+            return False
+        except StopIteration:
+            return True
+    rec = run_passive(line, spec, done)
+    assert isinstance(rec, RangeRecorder)
+    assert rec.joint['left_knee'] == pytest.approx([0.0, 2.0], abs=1e-4)
+
+
+class FakeIgh:
+    """`ethercat master` / `upload` for one idle master; any other command (download, states, ...) fails the test."""
+
+    def __init__(self, slaves, active=False):
+        self.slaves, self.active, self.calls = slaves, active, []
+
+    def __call__(self, args):
+        self.calls.append(args[0])
+        if args[0] == 'master':
+            return 'Master%s\n  Phase: Idle\n  Active: %s\n  Slaves: %d\n' % (args[2], 'yes' if self.active else 'no',
+                                                                             len(self.slaves))
+        if args[0] == 'upload':
+            k, index, sub = int(args[4]), int(args[7], 16), int(args[8])
+            if index == 0x1018:
+                v = leg_soem.VENDOR_ID if sub == 1 else 0
+                return '0x%08x %d\n' % (v, v)
+            fmt = leg_soem._SDO_TYPES[index][1]
+            v = struct.unpack(fmt, self.slaves[k].sdo_read(index, 0)[:struct.calcsize(fmt)])[0]
+            return '0x%x %d\n' % (v & 0xffffffff, v)
+        raise AssertionError('forbidden ethercat command: %s' % args)
+
+
+def test_igh_line_reads_only_and_refuses_an_active_master():
+    _, master = make_line()
+    fake = FakeIgh(master.slaves)
+    line = leg_soem.IghLine(0, 'left', run=fake)
+    master.slaves[3].counts = -12345
+    assert line.counts()['left_knee'] == -12345
+    assert line.positions()['left_knee'] == pytest.approx(-12345 * RPC['x8_150'])
+    assert not line.rated_current_check()[1]
+    line.require_disabled()
+    assert set(fake.calls) == {'master', 'upload'}
+    with pytest.raises(leg_soem.ReadOnlyError, match='active'):
+        leg_soem.IghLine(0, 'left', run=FakeIgh(master.slaves, active=True))
+    with pytest.raises(ValueError, match='exactly one'):
+        leg_soem.open_line('left')
