@@ -83,11 +83,15 @@ def test_choice_and_proposal():
     assert '> 0.5 deg' in zr.proposal_text(rows)
 
 
-def test_end_to_end_through_the_holds(model):
+def test_end_to_end_through_the_holds(model, tmp_path):
     """collect -> fit -> proposal on a simulated right leg whose hip pitch zero is off by 1.1 deg: the drives hold the
     commanded (measured) angles, gravity acts at the true ones, friction opposes the approach."""
+    import yaml
     from wisco_ethercat_ros2_hw.leg_rom import MotorState, side_spec
-    spec = side_spec('right')
+    cal = tmp_path / 'zeroed.yaml'
+    cal.write_text(yaml.safe_dump({'version': 1, 'coordinate_frame': 'urdf',
+                                   'zero_offsets_rad': {m: 0.0 for m in side_spec('right').motors}}))
+    spec = side_spec('right', None, str(cal))
     delta = 1.1 * DEG
     k = model.names.index('right_hip_pitch')
 
@@ -95,7 +99,8 @@ def test_end_to_end_through_the_holds(model):
         dt = 0.01
 
         def __init__(self):
-            self.targets, self.last, self.dirn = None, None, {}
+            self.targets = spec.motor_targets({j.name: 0.0 for j in spec.joints})     # hanging, before any command
+            self.last, self.dirn = None, {}
 
         def command(self, targets, kp, kd):
             if self.last is not None:

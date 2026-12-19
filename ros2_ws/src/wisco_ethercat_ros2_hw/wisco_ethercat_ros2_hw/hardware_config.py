@@ -325,6 +325,15 @@ class HardwareConfig:
             return 'drive_m%d_%02d_%s.yaml' % (joint.master, joint.bus_position, joint.name)
         return 'drive_%02d_%s.yaml' % (joint.bus_position, joint.name)
 
+    def unreferenced_joints(self):
+        """Drives a powered launch must not command: no zero offset and no calibration window (soft_limits_rad), so
+        their position limits are the URDF's applied to raw encoder readings, and the controller would clamp a hold
+        target hundreds of degrees away. A relative reference gives every joint a window (checked above)."""
+        if self.calibration.get('coordinate_frame') == 'relative':
+            return []
+        soft = self.calibration.get('soft_limits_rad') or {}
+        return [j.name for j in self.joints if not j.calibrated and j.name not in soft]
+
     def warnings(self):
         """Problems worth printing at launch that do not stop it."""
         out = []

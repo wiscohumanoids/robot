@@ -166,6 +166,19 @@ Aborts and holds on a fault, bus error, torque over the cap, the wrong way, no s
 stop: where the table puts it from hanging +/-15 deg; second: the table span + 5 deg past the first). The ankles are
 held (+/-2 deg windows) until their zeros exist.
 
+**Safety rules every powered tool follows** (review of 2026-12-18, `test/test_leg_review_fixes.py`):
+- The last command is re-sent while the tool is blocked (a prompt, a fit): SafeCommandController would otherwise drop
+  to a damped hold after 50 ms and a posed leg would fall. Commands stop (damped) only at the hanging pose.
+- Every joint is planned and confirmed before anything moves; any abort, exception or Ctrl-C brings the leg back to
+  where it hung, hips first, then the knee, before releasing.
+- The push stays inside the controller's clamps: kp <= max_kp (40) plus a ramped feedforward <= max_command; a jog check
+  before each joint; no-progress aborts; time budgets on every loop.
+- Before the first powered command after every launch, every motor must be inside its calibration window and, under a
+  relative reference, within 2 deg of where the reference was captured.
+- Calibration windows never carry across frames or new zeros, and `legs.launch.py enable_motion:=true` refuses a
+  motor with neither a zero nor a window. Unzeroed ankles are held at their measured position, never solved or posed.
+- Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search (up to 321 deg) is opt-in.
+
 **Or the hand-held zero pose instead: `leg_autocal --side right --zeroing pose`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
 order and stops at the first problem, with a test-log entry at the end:
 

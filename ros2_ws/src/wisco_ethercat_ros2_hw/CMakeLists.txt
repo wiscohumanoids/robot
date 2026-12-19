@@ -253,6 +253,9 @@ if(BUILD_TESTING)
 
   ament_add_pytest_test(test_leg_stop_search test/test_leg_stop_search.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_leg_review_fixes test/test_leg_review_fixes.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)

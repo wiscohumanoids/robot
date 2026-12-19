@@ -67,7 +67,8 @@ class FakeBus:
 
     def __init__(self, spec, model, m, h, friction=0.6):
         self.spec, self.model, self.m, self.h, self.f = spec, model, m, h, friction
-        self.targets, self.last, self.dirn = None, None, {}
+        self.targets = spec.motor_targets({j.name: 0.0 for j in spec.joints})      # hanging, before any command
+        self.last, self.dirn = None, {}
 
     def command(self, targets, kp, kd):
         if self.last is not None:
@@ -99,8 +100,16 @@ class FakeBus:
         return {mo: MotorState(q=self.targets[mo], tau=tau[mo], status_word=0x27) for mo in self.spec.motors}
 
 
-def test_collect_cancels_friction_and_maps_ankles(model):
-    spec = LegSpec()
+def zeroed_calibration(tmp_path, spec_motors):
+    """A URDF-frame calibration in which every motor has a zero (the leg is calibrated)."""
+    path = tmp_path / 'zeroed.yaml'
+    path.write_text(yaml.safe_dump({'version': 1, 'coordinate_frame': 'urdf',
+                                    'zero_offsets_rad': {m: 0.0 for m in spec_motors}}))
+    return str(path)
+
+
+def test_collect_cancels_friction_and_maps_ankles(model, tmp_path):
+    spec = LegSpec(None, zeroed_calibration(tmp_path, LegSpec().motors))
     m0, h0 = model.params()
     bus = FakeBus(spec, model, m0, h0)
     poses = lg.pose_set(model, 'left', 4, np.random.default_rng(5))

@@ -225,6 +225,28 @@ def stage_hold(spec, backend, seconds=3.0, kp=10.0, kd=0.5, max_lag_deg=3.0):
     return worst
 
 
+REFERENCE_TOL = 2.0 * DEG        # before the first powered command: every motor this close to the reference start
+
+
+def at_reference(states, calib, tol=REFERENCE_TOL):
+    """Problems that make the first powered command unsafe: a motor outside its calibration window (the controller
+    would clamp its hold target into the window: a swing at the drive cap), or, under a relative reference, a motor
+    more than `tol` from where the reference was captured (a moved foot, a multi-turn count lost at power-on).
+    Empty list = safe to command."""
+    calib = calib or {}
+    problems = []
+    for m, (lo, hi) in (calib.get('soft_limits_rad') or {}).items():
+        if m in states and not lo <= states[m].q <= hi:
+            problems.append('%s at %+.1f deg is outside its window %+.1f..%+.1f' % (
+                m, states[m].q / DEG, lo / DEG, hi / DEG))
+    start = (calib.get('commissioning') or {}).get('start_rad') if calib.get('coordinate_frame') == 'relative' else None
+    for m, q0 in (start or {}).items():
+        if m in states and abs(states[m].q - q0) > tol:
+            problems.append('%s is %+.1f deg from where the reference was captured' % (
+                m, (states[m].q - q0) / DEG))
+    return problems
+
+
 def confirm_powered(stage, text, ask=input):
     ans = ask('\nPOWERED STAGE %s: %s\nThe leg must hang free on the gantry, nobody near it. Type YES to run it: '
               % (stage, text))
@@ -237,7 +259,7 @@ def confirm_powered(stage, text, ask=input):
 def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (the stages are tested one by one)
     from . import leg_zero as lz
     from .leg_lines import read_in_use
-    from .leg_rom import (DEG as _D, RosBackend, SweepLimits, rom_report, run_passive, run_powered, side_spec,
+    from .leg_rom import (DEG as _D, RosBackend, rom_report, run_passive, side_spec,
                           write_outputs)
     side = args.side
     first = STAGES.index(args.start)
@@ -257,6 +279,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
             yaml.safe_dump(state, f, sort_keys=False)
     table = lz.LegTable()
     motors = table.side_motors(side)
+    searcher = backend = None
+    hang, back = {}, []
 
     def calibration():
         found, cur = read_in_use()
@@ -306,8 +330,7 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                 elif stage == 'reload':
                     wait_for_reload(calib or '', read_in_use, log=log)
                     spec = LegSpec(None, calib)
-                    for _ in range(50):
-                        backend.wait()
+                    backend.wait_fresh()              # the launch writes in_use before EtherCAT is up
                     results[stage] = 'loaded'
                 elif stage == 'ankle_directions':
                     results[stage] = {j: round(v / _D, 1) for j, v in
@@ -357,22 +380,37 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
             ask('Press Enter once it is running and the leg hangs free ')
             calib = calibration()
             spec = side_spec(side, None, calib)
-            backend = RosBackend(spec)
+            backend = RosBackend(spec)                 # waits up to 60 s for live /joint_states
+
+            def powered_setup():
+                """After every (re)launch: the leg where the calibration expects it, then a searcher (the
+                controller's clamps) for every move and for the way back."""
+                from . import leg_stop_search as ss
+                from .hardware_config import HardwareConfig
+                from .leg_lines import package_file
+                st = backend.wait_fresh()
+                cal = (yaml.safe_load(open(calib)) or {}) if calib else {}
+                problems = at_reference(st, cal)
+                if problems:
+                    raise StageFailed('not commanding anything: ' + '; '.join(problems))
+                hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), table.path,
+                                    open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read())
+                lims = ss.controller_limits(hw, motors)
+                srch = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log, limits=lims)
+                return hw, lims, srch, {m: s.q for m, s in st.items()}
+            hw, limits, searcher, hang = powered_setup()
+            back = ['%s_%s' % (side, j) for j in ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee')]
             for stage in powered:
                 log('\n== %s ==' % stage)
                 if stage == 'powered_stops':
                     from . import leg_gravity as lg
                     from . import leg_stop_search as ss
-                    from .hardware_config import HardwareConfig
                     data = (yaml.safe_load(open(calib)) or {}) if calib else {}
                     com = data.get('commissioning') or {}
                     if data.get('coordinate_frame') != 'relative' or com.get('method') != 'leg_stop_search':
                         raise StageFailed('the launch must run the relative reference stops_reference wrote (it '
                                           'runs %s)' % (calib or 'no calibration'))
                     start = {m: float(v) for m, v in com['start_rad'].items()}
-                    from .leg_lines import package_file
-                    hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), table.path,
-                                        open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read())
                     caps = ss.drive_caps(hw, motors)
                     plan_ = ss.plan(lg.LegModel(), table, side, caps)
                     for name in [n for n in plan_ if n.split('_', 1)[1] in args.stop_joints]:
@@ -381,11 +419,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                             log('  %s %s stop %+.0f deg: cap %.1f Nm (path gravity %.1f)%s' % (
                                 name, end, e['stop'] / _D, e['cap'], e['gravity'],
                                 '' if e['feasible'] else '  REFUSED: ' + e['why']))
-                    limits = ss.controller_limits(hw, motors)              # what SafeCommandController clamps to
                     log('  controller clamps: max_kp %s, max_command %s' % (
                         sorted(set(limits['max_kp'].values())), limits['max_command']))
-                    searcher = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log,
-                                           limits=limits)
 
                     def confirm(joint, lo, hi):
                         confirm_powered('powered_stops', '%s: search both stops (%+.0f and %+.0f deg in the table) '
@@ -429,6 +464,7 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     wait_for_reload(calib, read_in_use, log=log)
                     spec = side_spec(side, None, calib)
                     backend = RosBackend(spec)
+                    hw, limits, searcher, hang = powered_setup()        # new frame: where it hangs, checked again
                 elif stage == 'hold':
                     confirm_powered(stage, 'hold where the leg hangs, kp 10 Nm/rad, 3 s', ask)
                     results[stage] = {'worst_lag_deg': round(stage_hold(spec, backend) / _D, 2)}
@@ -486,18 +522,32 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                         results[stage] = {'written': os.path.basename(calib), 'rows': rows}
                         log('wrote %s' % calib)
                         wait_for_reload(calib, read_in_use, log=log)
-                        backend = RosBackend(side_spec(side, None, calib))
                         spec = side_spec(side, None, calib)
+                        backend = RosBackend(spec)
+                        hw, limits, searcher, hang = powered_setup()
                 elif stage == 'powered_rom':
+                    from . import leg_gravity as lg
+                    from . import leg_stop_search as ss
                     joints = ['%s_%s' % (side, j) for j in args.rom_joints]
-                    confirm_powered(stage, 'slow sweeps (0.1 rad/s, 8 Nm cap) of %s toward their soft limits'
-                                    % ', '.join(joints), ask)
-                    res = run_powered(backend, spec, joints,
-                                      lambda j, e: ask('  %s: into the last 5 deg before %.1f deg? [y/N] '
-                                                       % (j, e / _D)).strip().lower() == 'y', SweepLimits(), log)
-                    results[stage] = [(r.joint, r.direction, r.stopped_by, round(r.reached / _D, 1)) for r in res]
-                    if any(r.stopped_by in ('fault', 'bus') for r in res):
-                        raise StageFailed('powered ROM stopped on %s' % res[-1].stopped_by)
+                    held = spec.held_joints()
+                    bad = [j for j in joints if j in held or j not in motors]
+                    if bad:
+                        raise StageFailed('powered ROM: %s cannot be swept (not a zeroed single-motor joint)'
+                                          % ', '.join(bad))
+                    plan_ = ss.plan(lg.LegModel(), table, side, ss.drive_caps(hw, motors))
+                    confirm_powered(stage, 'slow sweeps (%.2f rad/s) of %s to both soft limits, pushing at most the '
+                                    'path gravity + 5 Nm, stopping at anything in the way' % (
+                                        ss.SPEED, ', '.join(joints)), ask)
+                    out = []
+                    for j in joints:
+                        soft = spec.by_name[j].soft
+                        cap = max(plan_[j]['lower']['cap'], plan_[j]['upper']['cap'])
+                        for direction, end in ((-1, soft[0]), (+1, soft[1])):
+                            how, reached = searcher.sweep(j, direction, end, cap)
+                            out.append((j, direction, how, round(reached / _D, 1)))
+                            log('  %s toward %+.1f deg: %s at %+.1f deg' % (j, end / _D, how, reached / _D))
+                        searcher.move(j, hang[j], cap)
+                    results[stage] = out
                 elif stage == 'gravity':
                     from . import leg_gravity as lg
                     model = lg.LegModel()
@@ -505,7 +555,7 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     confirm_powered(stage, '%d static holds of the %s leg (hip pitch +/-60, roll -10..35, knee '
                                     '0..100 deg)' % (len(poses), side), ask)
                     rows = lg.collect(backend, spec, model, poses, log=log)
-                    measured = [n for n in model.names if n.startswith(side + '_')]
+                    measured = [n for n in model.names if n.startswith(side + '_') and n not in spec.held_joints()]
                     prop = lg.proposal(model, [np.array(r['q']) for r in rows], [np.array(r['tau']) for r in rows],
                                        measured=measured)
                     out = os.path.join(args.data_dir, 'leg_gravity_proposal_%s_%s.yaml'
@@ -517,12 +567,23 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     results[stage] = {'proposal': out, 'pass': prop['pass']}
                 done.append(stage)
         status = 'complete'
-    except (StageFailed, RuntimeError) as e:
-        status = 'STOPPED: %s' % e
-        log('\n' + status)
     except KeyboardInterrupt:
         status = 'STOPPED by the operator'
         log('\n' + status)
+    except Exception as e:  # noqa: BLE001 - any failure, expected or not, ends the same safe way
+        status = 'STOPPED: %s: %s' % (type(e).__name__, e)
+        log('\n' + status)
+    if searcher is not None and backend is not None:
+        # the leg comes back to where it hung before anything stops commanding it (the last command is held meanwhile)
+        try:
+            stuck = searcher.return_all(hang, back, log=log)
+            if stuck:
+                log('NOT back: %s. The last command is still held: support the leg, then stop the launch.'
+                    % ', '.join(stuck))
+            else:
+                backend.release()            # hanging: damped is safe
+        except Exception as e:  # noqa: BLE001
+            log('could not bring the leg back (%s): the last command is still held; support the leg' % e)
     summary = 'leg_autocal %s leg: %s. Stages done: %s.' % (side, status, ', '.join(done) or 'none')
     log('\n' + summary)
     if not args.no_log_entry:
@@ -551,9 +612,10 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap.add_argument('--zeroing', choices=['stops', 'pose'], default='stops',
                     help='stops: powered stop search from the uncalibrated leg (default); pose: the hand-held zero pose '
                          'and its gravity / two-stop refinement')
-    ap.add_argument('--stop-joints', nargs='+', default=['knee', 'hip_yaw', 'hip_roll', 'hip_pitch'],
+    ap.add_argument('--stop-joints', nargs='+', default=['knee', 'hip_roll', 'hip_pitch'],
                     help='powered_stops: these joints, in the order given by leg_stop_search.ORDER (the knee must come '
-                         'first when the hips are searched: they are searched with it folded)')
+                         'first when the hips are searched: they are searched with it folded). hip_yaw is opt-in: '
+                         'its search turns the leg up to 321 deg, so check the cable wrap first')
     ap.add_argument('--data-dir', default=os.path.expanduser('~/leg_logs'))
     ap.add_argument('--no-log-entry', action='store_true')
     args = ap.parse_args(argv)

@@ -96,6 +96,10 @@ class LegSpec:
             with open(calibration_file) as f:
                 calibration = yaml.safe_load(f) or {}
         self.calibration_file = calibration_file
+        # motors with a zero in a URDF-frame calibration: only their joint angles mean anything (a relative reference
+        # is the stop search's raw frame: nothing is zeroed in it)
+        self.zeroed = (set() if calibration.get('coordinate_frame') == 'relative'
+                       else set(calibration.get('zero_offsets_rad') or {}))
         soft_cal = calibration.get('soft_limits_rad') or {}
         linkage = _load_module('wisco_linkage', os.path.join(root, 'linkage.py'))
         self.motors = [r['name'] for r in self.table['joints']]
@@ -124,8 +128,9 @@ class LegSpec:
         self.by_name = {j.name: j for j in self.joints}
 
     # motors <-> joints ---------------------------------------------------------------------------
-    def joint_positions(self, motor_q, guess=None):
-        """{joint: rad} from {motor: rad}. Mechanisms solve through linkage.py from `guess` (last solution)."""
+    def joint_positions(self, motor_q, guess=None, skip_unsolvable=False):
+        """{joint: rad} from {motor: rad}. Mechanisms solve through linkage.py from `guess` (last solution);
+        skip_unsolvable: a mechanism the linkage cannot solve (its motors not zeroed yet) is left out, not raised."""
         out = {}
         for j in self.joints:
             if not j.mechanism and j.name in motor_q:
@@ -135,8 +140,32 @@ class LegSpec:
                 continue
             theta = dirs * np.array([motor_q[m] for m in motors])
             g = [(guess or {}).get(j, 0.0) for j in joints]
-            q = mech.joint_angles(theta, guess=g)
+            try:
+                q = mech.joint_angles(theta, guess=g)
+            except ValueError:
+                if skip_unsolvable:
+                    continue
+                raise
             out.update(zip(joints, (float(v) for v in q)))
+        return out
+
+    def held_motors(self):
+        """Motors the powered tools must hold where they are, not command from joint space: a mechanism with an
+        unzeroed motor (its joint angles mean nothing yet), and any unzeroed single motor."""
+        held = set()
+        for name, (mech, motors, dirs, joints) in self.mechanisms.items():
+            if not all(m in self.zeroed for m in motors):
+                held.update(motors)
+        held.update(j.name for j in self.joints if not j.mechanism and j.name not in self.zeroed)
+        return held
+
+    def held_joints(self):
+        """The joints those held motors belong to (left out of poses, sweeps and fits)."""
+        held = self.held_motors()
+        out = {j.name for j in self.joints if not j.mechanism and j.name in held}
+        for name, (mech, motors, dirs, joints) in self.mechanisms.items():
+            if any(m in held for m in motors):
+                out.update(joints)
         return out
 
     def motor_gains(self, kp, kd, joint_q):
@@ -150,13 +179,18 @@ class LegSpec:
                 kps[m], kds[m] = kp / max(jmax, 1.0), kd / max(jmax, 1.0)
         return kps, kds
 
-    def motor_targets(self, joint_q):
-        """{motor: rad} for a full joint-space pose."""
+    def motor_targets(self, joint_q, hold=None):
+        """{motor: rad} for a full joint-space pose. hold: {motor: rad} for motors to keep where they are (a joint or
+        mechanism missing from joint_q takes its motors from here)."""
         out = {}
+        hold = hold or {}
         for j in self.joints:
             if not j.mechanism:
-                out[j.name] = joint_q[j.name]
+                out[j.name] = joint_q[j.name] if j.name in joint_q and j.name not in hold else hold[j.name]
         for name, (mech, motors, dirs, joints) in self.mechanisms.items():
+            if any(m in hold for m in motors) or not all(j in joint_q for j in joints):
+                out.update({m: hold[m] for m in motors})
+                continue
             th = mech.motor_angles([joint_q[j] for j in joints]) * dirs
             out.update(zip(motors, (float(v) for v in th)))
         return out
@@ -405,11 +439,66 @@ class LiveTable:
         self.lines = len(text)
 
 
+class CommandKeeper:
+    """Keeps the last command going out while the tool is busy or blocked (an input() prompt, a fit, a log write).
+    SafeCommandController drops to a damped hold (kp 0) when no command arrives for its timeout (50 ms): a posed leg
+    (the knee folded at 150 deg) would fall, and the next command would fling it back (review, 2026-12-18). Whenever
+    no command was sent for GAP_S, the last one is re-sent from a thread. release() stops it: only at a pose where
+    damped is safe (hanging)."""
+    GAP_S = 0.02
+    PERIOD_S = 0.01
+
+    def __init__(self, publish, clock=time.monotonic, start_thread=True):
+        import threading
+        self._publish, self._clock = publish, clock
+        self._lock = threading.Lock()
+        self._last, self._t = None, 0.0
+        self._alive = True
+        self.resent = 0
+        if start_thread:
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
+
+    def send(self, data):
+        with self._lock:
+            self._last, self._t = list(data), self._clock()
+            self._publish(self._last)
+
+    def tick(self):
+        """One keep-alive check (the thread calls it every PERIOD_S)."""
+        with self._lock:
+            if self._last is not None and self._clock() - self._t > self.GAP_S:
+                self._publish(self._last)
+                self._t = self._clock()
+                self.resent += 1
+
+    def _run(self):
+        while self._alive:
+            time.sleep(self.PERIOD_S)
+            try:
+                self.tick()
+            except Exception:  # noqa: BLE001 - a failed publish must not kill the hold thread
+                pass
+
+    def release(self):
+        with self._lock:
+            self._last = None
+
+    def holding(self):
+        return self._last is not None
+
+    def close(self):
+        self.release()
+        self._alive = False
+
+
 class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the legs launch
     """legs.launch.py: /joint_states (motors), /dynamic_joint_states (status_word), /mit_controller/commands.
     motors: read only these (one leg); commands need all of the table's."""
 
-    def __init__(self, spec: LegSpec, rate_hz=50.0, motors=None):
+    FEEDBACK_WAIT_S = 60.0   # a launch that was just started: EtherCAT up, drives in OP, /joint_states flowing
+
+    def __init__(self, spec: LegSpec, rate_hz=50.0, motors=None, feedback_wait_s=None):
         import rclpy
         from control_msgs.msg import DynamicJointState
         from sensor_msgs.msg import JointState
@@ -427,7 +516,14 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         self.node.create_subscription(JointState, '/joint_states', self._js, 10)
         self.node.create_subscription(DynamicJointState, '/dynamic_joint_states', self._djs, 10)
         self.pub = self.node.create_publisher(Float64MultiArray, '/mit_controller/commands', 10)
-        deadline = time.monotonic() + 5.0
+
+        def publish(data):
+            msg = Float64MultiArray()
+            msg.data = data          # array('d') in rclpy: assigned whole, never extended
+            self.pub.publish(msg)
+        self.keeper = CommandKeeper(publish)
+        self._skew = None
+        deadline = time.monotonic() + (feedback_wait_s or self.FEEDBACK_WAIT_S)
         while not all(m in self.state for m in self.order):
             self._spin(0.1)
             if time.monotonic() > deadline:
@@ -435,9 +531,14 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
                 raise BusError('no /joint_states for %s: is legs.launch.py running?' % ', '.join(missing))
 
     def _js(self, msg):
-        # the message's own time: draining a backlog of old messages must not look fresh
+        # the message's own time: draining a backlog of old messages must not look fresh. Its offset from this node's
+        # clock at the first message is taken as constant (another machine's clock, a steady-clock stamp)
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        self.stamp = t if t > 0 else self._now()
+        if t <= 0:
+            t = self._now()
+        if getattr(self, '_skew', None) is None:
+            self._skew = self._now() - t if abs(self._now() - t) > 2.0 else 0.0
+        self.stamp = t + self._skew
         self._seen += 1
         for i, n in enumerate(msg.name):
             self.state[n] = (msg.position[i], msg.velocity[i] if msg.velocity else 0.0,
@@ -470,13 +571,32 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
     def command(self, targets, kp, kd, ff=None):
         if self.order != list(self.spec.motors):
             raise RuntimeError('this backend reads one leg only; powered commands need every motor of the table')
-        msg = self._Float64MultiArray()
-        # rclpy stores Float64MultiArray.data as array('d'): build a list and assign it once (array += list raises)
-        msg.data = mit_command_data(self.order, targets, kp, kd, ff)
-        self.pub.publish(msg)
+        keeper = getattr(self, 'keeper', None)
+        data = mit_command_data(self.order, targets, kp, kd, ff)
+        if keeper is not None:
+            keeper.send(data)      # and re-sent while the tool is blocked, until release()
+        else:
+            msg = self._Float64MultiArray()
+            msg.data = data        # rclpy stores it as array('d'): assigned once, never `+=` a list
+            self.pub.publish(msg)
 
     def release(self):
-        pass                        # no more commands: SafeCommandController's timeout damps at the position
+        """Stop commanding: SafeCommandController's timeout then damps the leg where it is. Only call it at a pose where
+        that is safe (hanging): until then the last command keeps going out."""
+        keeper = getattr(self, 'keeper', None)
+        if keeper is not None:
+            keeper.release()
+
+    def wait_fresh(self, timeout_s=FEEDBACK_WAIT_S):
+        """After a relaunch: wait until /joint_states is live again (the in-use file is written before EtherCAT is up)."""
+        end = time.monotonic() + timeout_s
+        while True:
+            try:
+                return self.read()
+            except (BusError, KeyError):
+                if time.monotonic() > end:
+                    raise
+                self._spin(0.1)
 
     def wait(self):
         end = time.monotonic() + self.dt
@@ -673,7 +793,7 @@ def write_outputs(spec, mode, report_md, mismatches, data, *, data_dir, log_entr
 
 
 def _yes(joint, end):   # pragma: no cover - interactive
-    ans = input('  %s: continue into the last degrees before the soft limit %.1f deg? [y/N] ' % (joint, end / DEG))
+    ans = input('  %s: sweep it powered to both soft limits (upper %.1f deg)? [y/N] ' % (joint, end / DEG))
     return ans.strip().lower() in ('y', 'yes')
 
 
@@ -758,15 +878,42 @@ def main(argv=None):   # pragma: no cover - needs the robot
     else:
         if not args.joint:
             ap.error('powered: name the joints to sweep with --joint (one at a time is the point)')
+        # the stop search's push (leg_stop_search.Searcher.sweep): kp within the controller's max_kp plus a ramped
+        # feedforward, so the push really reaches the cap (kp = cap / 3 deg was clamped to 40: 2 Nm trips, false
+        # stops); only zeroed single-motor joints, every one confirmed before anything moves, the leg brought back to
+        # where it started on any failure
+        from . import leg_stop_search as ss
+        from .hardware_config import HardwareConfig
+        from .leg_lines import package_file
+        held = spec.held_joints()
+        bad = [j for j in args.joint if j in held or j not in spec.motors]
+        if bad:
+            ap.error('powered: %s cannot be swept (not a zeroed single-motor joint of this leg)' % ', '.join(bad))
+        hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), args.joints_file or
+                            os.path.join(wisco_dir(), 'config', 'legs.yaml'),
+                            open(os.path.join(wisco_dir(), 'urdf', 'legs.urdf')).read())
+        searcher = ss.Searcher(backend, spec.motors, {j.name: j.model_name for j in hw.joints},
+                               speed=args.speed, limits=ss.controller_limits(hw, spec.motors))
+        start = {m: s.q for m, s in backend.read().items()}
+        for j in args.joint:
+            if not _yes(j, spec.by_name[j].soft[1]):
+                ap.error('not confirmed: nothing moved')
+        print('Powered sweep of %s: %.2f rad/s, push capped at %.1f Nm. Ctrl-C brings the leg back.' % (
+            ', '.join(args.joint), args.speed, args.torque_cap))
+        results = []
+        try:
+            for j in args.joint:
+                soft = spec.by_name[j].soft
+                for direction, end in ((-1, soft[0]), (+1, soft[1])):
+                    how, reached = searcher.sweep(j, direction, end, args.torque_cap)
+                    results.append(SweepResult(j, direction, start[j], end, reached, how))
+                searcher.move(j, start[j], args.torque_cap)
+        finally:
+            stuck = searcher.return_all(start, args.joint)
+            if not stuck:
+                backend.release()
         limits = SweepLimits(speed=args.speed, torque_cap=args.torque_cap, track_err=args.track_err_deg * DEG,
                              confirm_within=args.confirm_deg * DEG)
-        print('Powered sweep of %s: %.2f rad/s, kp %.1f Nm/rad, torque cap %.1f Nm. Ctrl-C releases.' % (
-            ', '.join(args.joint), limits.speed, limits.kp, limits.torque_cap))
-        try:
-            results = run_powered(backend, spec, args.joint, _yes, limits)
-        except KeyboardInterrupt:
-            backend.release()
-            raise
         ranges, notes = powered_ranges(results)
         report, mismatches = rom_report(spec, ranges, thr, 'Powered ROM (soft limits only)', notes,
                                         only=args.joint)

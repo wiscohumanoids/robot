@@ -206,15 +206,23 @@ def write_calibration(table, zeros, *, previous=None, extra=None, calib_dir=None
     data = {'version': version, 'robot': 'wisco_v1_legs', 'coordinate_frame': 'urdf',
             'joint_config_hash': table.config_hash(),
             'zero_offsets_rad': {}}
+    old = {}
     if previous:
         with open(previous) as f:
             old = yaml.safe_load(f) or {}
         data['zero_offsets_rad'].update(old.get('zero_offsets_rad') or {})
-        for k in ('soft_limits_rad', 'ankle_linkage'):
-            if k in old:
-                data[k] = old[k]
+        if 'ankle_linkage' in old:
+            data['ankle_linkage'] = old['ankle_linkage']
         data['previous'] = os.path.basename(previous)
     data['zero_offsets_rad'].update({k: float(v) for k, v in zeros.items()})
+    # Soft-limit windows are in the coordinates of the file that wrote them. A relative reference's (the stop search)
+    # never carry over, and a URDF-frame window only for a motor whose zero this write leaves alone: a window kept
+    # across a new zero would sit ~the zero change away, and the controller clamps every target into it (review,
+    # 2026-12-18). A motor left with neither a zero nor a window cannot be enabled (hardware_config.unreferenced).
+    if old.get('coordinate_frame', 'urdf') != 'relative':
+        kept = {m: w for m, w in (old.get('soft_limits_rad') or {}).items() if m not in zeros}
+        if kept:
+            data['soft_limits_rad'] = kept
     data.update(extra or {})
     data['written'] = datetime.datetime.now().isoformat(timespec='seconds')
     with open(path, 'w') as f:

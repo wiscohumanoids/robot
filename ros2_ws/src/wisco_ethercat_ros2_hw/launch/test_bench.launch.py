@@ -104,6 +104,12 @@ def _setup(context):
     gate_motion = _truthy(arg('gate_motion'))
     if config.control_mode == 'arm' or gate_motion:
         config.auto_state_transitions = enable_motion
+    if gate_motion and enable_motion and not use_mock and config.unreferenced_joints():
+        raise RuntimeError('enable_motion:=true refused: %s %s neither a zero nor a calibration window, so the '
+                           'controller would clamp their targets in raw encoder coordinates. Zero them (leg_zero / '
+                           'leg_autocal), or start from a stops_reference.' % (
+                               ', '.join(config.unreferenced_joints()),
+                               'has' if len(config.unreferenced_joints()) == 1 else 'have'))
     out_dir = tempfile.mkdtemp(prefix='wisco_hw_')
     manifest = config.write(out_dir, use_mock_hardware=use_mock, control_frequency=update_rate)
     robot_description = _expand_urdf(urdf_file, manifest)

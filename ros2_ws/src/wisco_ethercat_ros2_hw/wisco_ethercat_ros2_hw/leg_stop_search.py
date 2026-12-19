@@ -60,6 +60,7 @@ SETTLE_S = 3.0                   # a move: this long at its target to settle wit
 MOVE_TOL = 3.0 * DEG             # ... else it is accepted within this, or aborts
 MOVE_SLACK_S = 15.0              # every loop has a time budget: distance / speed + slack
 APPROACH_SLACK_S = 30.0
+RETURN_CAP_NM = 12.0             # the way back to hanging: gravity helps it down, this beats friction
 
 
 class SearchAborted(RuntimeError):
@@ -261,9 +262,10 @@ class Searcher:
                             'reaching the drive (controller, kp clamp) or friction is above the cap'
                             % (joint, amount / DEG, max(cap, 3.0)))
 
-    def approach(self, joint, direction, limit, cap, speed=None):
-        """Toward `limit` until contact; returns the contact angle. Raises SearchAborted at the limit, or when the
-        joint stops progressing while the push is still below the cap (commands not applied, kp clamp)."""
+    def approach(self, joint, direction, limit, cap, speed=None, end_ok=False):
+        """Toward `limit` until contact; returns the contact angle. Raises SearchAborted at the limit (end_ok: returns
+        None there instead), or when the joint stops progressing while the push is still below the cap (commands not
+        applied, kp clamp)."""
         speed = speed or self.speed
         kp, ki, ff_max = self.push_gains(joint, cap)
         st = self.b.read()
@@ -309,8 +311,44 @@ class Searcher:
                                     'max_command %s)' % (joint, NO_PROGRESS_S, direction * s.tau, cap,
                                                          self.max_kp.get(joint, '-'), self.max_ff.get(joint, '-')))
             if direction * (limit - target) <= 0 and direction * (target - s.q) < 0.5 * DEG:
+                if end_ok:
+                    self.hold[joint] = limit
+                    self.ff[joint] = direction * ff
+                    return None
                 raise SearchAborted('%s reached its travel limit (%.1f deg from where the search started) with no '
                                     'stop: a missed stop or a flipped direction' % (joint, (limit - q0) / DEG))
+
+    def sweep(self, joint, direction, end, cap):
+        """Powered ROM: toward the soft limit `end`, pushing at most `cap` (within the controller's clamps).
+        Returns ('soft_limit', angle) when it got there, ('blocked', angle) when something stopped it first. Holds
+        where it ended."""
+        q0 = self.b.read()[joint].q
+        if direction * (end - q0) <= 0:
+            return 'soft_limit', q0
+        q = self.approach(joint, direction, end, cap, end_ok=True)
+        if q is None:
+            return 'soft_limit', self.b.read()[joint].q
+        self.hold[joint] = q
+        return 'blocked', q
+
+    def return_all(self, start, joints, cap=RETURN_CAP_NM, log=print):
+        """Every joint in `joints` slowly back to `start` (where it hung), hips before the knee: the way out of an
+        abort with the leg posed. Each joint's failure is logged and the next one still tried. Returns the joints that
+        did not get back."""
+        stuck = []
+        for joint in joints:
+            if joint not in start:
+                continue
+            try:
+                q = self.b.read()[joint].q
+                if abs(q - start[joint]) > 1.0 * DEG:
+                    log('  returning %s from %+.1f to %+.1f deg' % (joint, q / DEG, start[joint] / DEG))
+                    self.move(joint, start[joint], cap)
+                self.hold[joint] = start[joint]
+            except Exception as e:  # noqa: BLE001 - keep going: the other joints still need to come back
+                log('  %s could not return: %s' % (joint, e))
+                stuck.append(joint)
+        return stuck
 
     def find_stop(self, joint, direction, limit, cap):
         """Two contacts (backing off BACKOFF between them) that repeat within STOP_REPEAT; returns their mean."""
@@ -333,7 +371,7 @@ class Searcher:
         for end in (lo, hi):
             if not end['feasible']:
                 raise SearchAborted('%s: %s' % (joint, end['why']))
-        if confirm is not None:
+        if confirm is not None:      # search_leg confirms every joint before anything moves and passes None
             confirm(joint, lo, hi)
         moved = self.jog_check(joint, min(lo['cap'], hi['cap']))
         self.log('  %s: jog check moved %+.2f deg as commanded' % (joint, moved / DEG))
@@ -357,11 +395,34 @@ def search_leg(searcher, side, plan_, start, table, confirm=None, joints=ORDER, 
     if any(j in joints for j in ('hip_roll', 'hip_pitch')) and 'knee' not in joints:
         raise SearchAborted('the hip pitch / roll stops are planned with the knee folded to %.0f deg, which needs the '
                             'knee searched first: include the knee' % KNEE_FOLD_DEG)
+    todo = [j for j in ORDER if j in joints]
+    # every plan checked, and every joint confirmed, BEFORE anything moves: no prompt ever waits with the leg posed
+    bad = ['%s_%s %s: %s' % (side, j, end, plan_['%s_%s' % (side, j)][end]['why']) for j in todo
+           for end in ('lower', 'upper') if not plan_['%s_%s' % (side, j)][end]['feasible']]
+    if bad:
+        raise SearchAborted('not searchable under the caps, nothing moved: ' + '; '.join(bad))
+    if confirm is not None:
+        for j in todo:
+            name = '%s_%s' % (side, j)
+            confirm(name, plan_[name]['lower'], plan_[name]['upper'])
+    back = ['%s_%s' % (side, j) for j in ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee')]
+    try:
+        return _search_all(searcher, side, plan_, start, todo, log, two_stop_zero)
+    except BaseException:
+        log('\nThe search stopped: bringing the leg back to where it hung (hips first, then the knee).')
+        stuck = searcher.return_all(start, back, log=log)
+        if stuck:
+            log('NOT back: %s. The last command is still held; support the leg before stopping the tool.'
+                % ', '.join(stuck))
+        raise
+
+
+def _search_all(searcher, side, plan_, start, todo, log, two_stop_zero):
     out = {}
-    for j in [j for j in ORDER if j in joints]:
+    for j in todo:
         name = '%s_%s' % (side, j)
         log('\n-- %s --' % name)
-        found = searcher.search_joint(name, j, plan_[name], start[name], confirm)
+        found = searcher.search_joint(name, j, plan_[name], start[name])
         res = two_stop_zero(found['lower'][0], found['upper'][0], plan_[name]['lower']['stop'],
                             plan_[name]['upper']['stop'])
         res['contacts_deg'] = {e: [h / DEG for h in found[e][1]] for e in ('lower', 'upper')}

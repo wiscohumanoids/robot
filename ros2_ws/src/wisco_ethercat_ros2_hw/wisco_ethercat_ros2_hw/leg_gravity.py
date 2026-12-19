@@ -153,49 +153,80 @@ def pose_set(model: LegModel, side, count, rng=None, limits=None):
 # --------------------------------------------------------------------------- data collection (robot side)
 
 def ankle_joint_torques(spec, motor_tau, joint_q):
-    """{ankle joint: torque} from ankle motor torques: tau_joint = J^T tau_motor (J = d motor / d joint)."""
+    """{ankle joint: torque} from ankle motor torques: tau_joint = J^T tau_motor (J = d motor / d joint). A mechanism
+    whose joint angles are unknown (not zeroed, not solved) is left out."""
     out = {}
     for name, (mech, motors, dirs, joints) in spec.mechanisms.items():
+        if not all(j in joint_q for j in joints):
+            continue
         J = mech.jacobian([joint_q[j] for j in joints]) * dirs[:, None]
         tj = J.T @ np.array([motor_tau[m] for m in motors])
         out.update(zip(joints, tj))
     return out
 
 
-def collect(backend, spec, model: LegModel, poses, kp=60.0, kd=2.0, hold_s=HOLD_S, approach=APPROACH, log=print):
+RAMP_SPEED = 0.2                 # rad/s, every joint at once, between holds
+
+
+def ramp(backend, spec, model, frm, to, kps, kds, hold, speed=RAMP_SPEED):
+    """Command a straight joint-space line from pose `frm` to `to` (model.names order) at `speed` (the joint moving
+    furthest sets the time), held motors staying at `hold`. Never a step: collect() used to jump straight to each
+    pose at full stiffness (review, 2026-12-18)."""
+    names = [j.name for j in spec.joints if j.name not in spec.held_joints()]
+    idx = [model.names.index(n) for n in names if n in model.names]
+    dist = float(np.max(np.abs(np.asarray(to)[idx] - np.asarray(frm)[idx]))) if idx else 0.0
+    n = max(1, int(math.ceil(dist / (speed * backend.dt))))
+    for i in range(1, n + 1):
+        q = np.asarray(frm) + (np.asarray(to) - np.asarray(frm)) * (i / n)
+        backend.command(spec.motor_targets({nm: q[model.names.index(nm)] for nm in names}, hold), kps, kds)
+        backend.wait()
+
+
+def collect(backend, spec, model: LegModel, poses, kp=40.0, kd=2.0, hold_s=HOLD_S, approach=APPROACH, log=print,
+            speed=RAMP_SPEED):
     """Hold each pose, approached from +/- `approach` on every joint, and average the two torques (friction cancels).
-    Returns rows {q: joint angles, tau: joint torques} in model.names order. Stops on any fault or bus error."""
+    Moves between poses are ramps (RAMP_SPEED), never steps; motors without a zero (spec.held_motors(): an unzeroed
+    ankle) are held where they are and left out of the poses. Ends back at the starting pose. Returns rows
+    {q: joint angles, tau: joint torques} in model.names order (held joints 0). Raises on a fault or bus error
+    without releasing: the caller brings the leg back."""
     from .leg_rom import BusError
     rows = []
     kps = {m: kp for m in spec.motors}
     kds = {m: kd for m in spec.motors}
     steps = max(1, int(hold_s / backend.dt))
+    st = backend.read()
+    held = {m: st[m].q for m in spec.held_motors()}
+    jq0 = spec.joint_positions({m: s.q for m, s in st.items()}, skip_unsolvable=True)
+    start = np.array([jq0.get(n, 0.0) for n in model.names])
+    cur = start.copy()
+    names = [j.name for j in spec.joints if j.name not in spec.held_joints()]
     for k, q in enumerate(poses):
+        q = np.asarray(q, float).copy()
         taus, qs = [], []
         for sgn in (+1, -1):
             for target in (q + sgn * approach, q):
-                pose = dict(zip(model.names, target))
+                ramp(backend, spec, model, cur, target, kps, kds, held, speed)
+                cur = target
+                pose = {nm: target[model.names.index(nm)] for nm in names}
                 for _ in range(steps):
-                    backend.command(spec.motor_targets(pose), kps, kds)
+                    backend.command(spec.motor_targets(pose, held), kps, kds)
                     backend.wait()
             try:
                 st = backend.read()
             except BusError as e:
-                backend.release()
                 raise RuntimeError('bus lost at pose %d: %s' % (k, e))
             if any(s.fault or not s.enabled for s in st.values()):
-                backend.release()
                 raise RuntimeError('a drive left operation enabled at pose %d' % k)
             mq = {m: s.q for m, s in st.items()}
-            jq = spec.joint_positions(mq)
+            jq = spec.joint_positions(mq, skip_unsolvable=True)
             jt = {m: s.tau for m, s in st.items()}
             jt.update(ankle_joint_torques(spec, jt, jq))
-            # one leg on the bench: the other leg's joints are mock (0) and not measured
-            taus.append([jt.get(n, 0.0) for n in model.names])
-            qs.append([jq.get(n, 0.0) for n in model.names])
+            # one leg on the bench: the other leg's joints are mock (0) and not measured; held joints too
+            taus.append([jt.get(n, 0.0) if n in names else 0.0 for n in model.names])
+            qs.append([jq.get(n, 0.0) if n in names else 0.0 for n in model.names])
         rows.append({'q': np.mean(qs, axis=0).tolist(), 'tau': np.mean(taus, axis=0).tolist()})
         log('  pose %d/%d held' % (k + 1, len(poses)))
-    backend.release()
+    ramp(backend, spec, model, cur, start, kps, kds, held, speed)
     return rows
 
 
