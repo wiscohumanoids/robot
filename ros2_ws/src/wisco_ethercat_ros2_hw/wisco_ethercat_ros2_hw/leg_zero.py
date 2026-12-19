@@ -223,6 +223,13 @@ def write_calibration(table, zeros, *, previous=None, extra=None, calib_dir=None
         kept = {m: w for m, w in (old.get('soft_limits_rad') or {}).items() if m not in zeros}
         if kept:
             data['soft_limits_rad'] = kept
+    # where the leg hung, carried into the new coordinates (a zero that grows by d moves every reading by -d)
+    hang = old.get('hang_rad') or ((old.get('commissioning') or {}).get('start_rad')
+                                   if old.get('coordinate_frame') == 'relative' else None)
+    if hang:
+        old_zeros = old.get('zero_offsets_rad') or {}
+        data['hang_rad'] = {m: float(q - (data['zero_offsets_rad'].get(m, 0.0) - old_zeros.get(m, 0.0)))
+                            for m, q in hang.items()}
     data.update(extra or {})
     data['written'] = datetime.datetime.now().isoformat(timespec='seconds')
     with open(path, 'w') as f:

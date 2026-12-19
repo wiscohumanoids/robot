@@ -110,6 +110,21 @@ def test_demo_holds_until_enter_when_it_cannot_get_back():
     assert len(asked) == 2 and 'NOT back' in asked[1]
 
 
+def test_demo_refuses_a_reading_that_shifted():
+    """The Pi, 2026-12-19: after a power cycle hip roll read -125 deg from the reference's hanging pose, inside its
+    +/-205 deg window. The demo (and the slider's Return to start) would have "returned" it there."""
+    table, spec = lz.LegTable(), side_spec('right')
+    sim, leg = make(spec, table)
+    cal = reference(leg, spec, table)
+    q = cal['hang_rad']['right_hip_roll']
+    cal['hang_rad']['right_hip_roll'] = q + 125 * DEG
+    cal['soft_limits_rad']['right_hip_roll'] = [q - 205 * DEG, q + 205 * DEG]
+    searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=1.0)
+    with pytest.raises(ld.DemoRefused, match='right_hip_roll is -125.0 deg from where it hung'):
+        ld.run_demo(leg, searcher, 'right', cal, 10.0, ask=lambda p: 'YES', log=lambda *_: None)
+    assert sim.commands == 0
+
+
 def test_demo_abort_mid_lift_comes_back():
     table, spec = lz.LegTable(), side_spec('right')
     sim, leg = make(spec, table)

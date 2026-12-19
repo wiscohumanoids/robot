@@ -178,11 +178,13 @@ windows the controller then enforces), and after a relaunch with `enable_motion:
 joint at a time, typed YES each: knee first, then the knee folded to 150 deg and held, then hip yaw, roll, pitch;
 each stop found twice, repeat within 0.25 deg) and `stops_proposal` (per joint: zero, the estimate from each stop,
 their disagreement, span vs table; written only on YES). Torque caps from the CAD gravity on the path to each stop
-+ 5 Nm, never above 90 % of the drive cap: straight-legged, hip pitch (25 Nm) and hip roll outward (23.3 Nm) would need
-more than the X8's 21.4 Nm bring-up cap, which is why the hips are searched with the knee folded (14.2 / 11.5 Nm).
++ 5 Nm, never above 90 % of the drive cap. Straight-legged, hip pitch (25 Nm) and hip roll outward (23.3 Nm) needed
+more than the old 21.4 Nm X8 cap. The cap is now 72 Nm (60 % of peak, 2026-12-18), but the hips are still searched with
+the knee folded, which keeps every push small (14.2 / 11.5 Nm).
 Aborts and holds on a fault, bus error, torque over the cap, the wrong way, no stop within the travel limit (first
 stop: where the table puts it from hanging +/-15 deg; second: the table span + 5 deg past the first). The ankles are
-held (+/-2 deg windows) until their zeros exist.
+held (windows of +/-60 deg around where they hung, `leg_stop_search.HELD_WINDOW`, so a foot that drifts under the
+damped hold is still inside) until their zeros exist.
 
 **Safety rules every powered tool follows** (review of 2026-12-18, `test/test_leg_review_fixes.py`):
 - None of them survives a lost link. If the EtherCAT link drops, the drives fault and the leg goes limp. That is why
@@ -193,8 +195,18 @@ held (+/-2 deg windows) until their zeros exist.
   where it hung, hips first, then the knee, before releasing.
 - The push stays inside the controller's clamps: kp <= max_kp (40) plus a ramped feedforward <= max_command; a jog check
   before each joint; no-progress aborts; time budgets on every loop.
-- Before the first powered command after every launch, every motor must be inside its calibration window and, under a
-  relative reference, within 2 deg of where the reference was captured.
+- Before the first powered command after every launch, every motor must be inside its calibration window and within
+  its tolerance of where the leg hung when the calibration was written (`hang_rad`, in every frame, zeroed or relative):
+  hips 8 / 8 / 5 deg, knee 40, ankles 30 (`leg_autocal.HANG_TOL_DEG`; friction leaves the knee and the feet anywhere
+  in a wide band). This catches a reading that shifted at power-on (hip roll -125 deg, 2026-12-19), which the slider's
+  Return to start would otherwise have driven "back".
+- Nothing else may publish `/mit_controller/commands` (`leg_rom.require_sole_commander`), and every drive must be taking
+  its commands (0x2001 read over SDO, `leg_soem.require_commands_reach_drives`).
+- Before a relaunch (after a new calibration version is written) the leg goes back to where it hung, then the tool
+  releases and leaves the ROS graph. Its CommandKeeper would otherwise re-send the last hold, in the OLD coordinates,
+  into the new launch (review, 2026-12-19).
+- Gravity holds (`leg_gravity.collect`) stop when a joint's torque is more than 10 Nm off the CAD gravity at its angle
+  (blocked). `leg_gravity collect` runs only inside `leg_autocal` (its guards); standalone it refuses.
 - Calibration windows never carry across frames or new zeros, and `legs.launch.py enable_motion:=true` refuses a
   motor with neither a zero nor a window. Unzeroed ankles are held at their measured position, never solved or posed.
 - Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search (up to 321 deg) is opt-in.
@@ -227,12 +239,10 @@ measured under; the proposal refuses results from another calibration. Caveats o
 land in the refined zero, ~0.2 deg per 0.1 Nm on the hips but ~1 deg on the knee, which is why the knee prefers its two
 stops.
 
-**1. Zeroing, `leg_zero`.** `pose` first: the hips have no hard stop a hanging leg can reach on the gantry (their
-design stops are near +/-160 deg), so every motor is zeroed from the zero pose, held twice (re-placed in between,
-must repeat within 0.5 deg). With the foot flat the ankle motors read the cranks' zero-pose angles, so `pose` zeros
+**1. Zeroing by hand, `leg_zero`** (the alternative to the powered stop search above, which is the default). `pose`:
+every motor is zeroed from the zero pose, held twice (re-placed in between, must repeat within 0.5 deg). With the foot flat the ankle motors read the cranks' zero-pose angles, so `pose` zeros
 them too without the crank-stop angles. `stops` is the cross-check where a stop is reachable (knee, ankle cranks).
- (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
-`zero_from_hits`; the arm's powered stop search is not ported: a hanging leg is heavy and nothing here moves a motor).
+ (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and `zero_from_hits`.)
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
   0.25 deg); the zero puts the contact at `stop_reference_deg` (the design ranges until the CAD contact angles are
   read). Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
@@ -334,7 +344,8 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
     If not, compare each drive's SYNC0 start time (`ethercat reg_read -p K 0x0990 8`) against which drive ignores.
 - **A `/joint_states stale for 0.8 s`** stopped leg_slider once (2026-12-18) with no EtherCAT warning in the kernel
   log: RosBackend's staleness check fired on something other than the bus. Candidates: the joint_state_broadcaster's
-  non-RT publisher thread starved on CPUs 0-3, or DDS. Look at it next session (`ros2 topic hz /joint_states`
+  non-RT publisher thread starved, or DDS; launching under `taskset -c 4-7` puts the executor and DDS threads on the
+  isolated cores next to the RT thread (`tools/pi/README.md`). Look at it next session (`ros2 topic hz /joint_states`
   against CPU load).
 - **Stopping on bus loss** means the hardware deactivates: the masters stop sending frames, and every drive on both
   lines faults through its SM watchdog (100 ms, guessed) and drops torque. The legs go limp, so they must hang on the

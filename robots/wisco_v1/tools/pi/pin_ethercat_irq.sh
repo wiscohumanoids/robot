@@ -6,8 +6,8 @@
 # threaded NAPI and gives that thread SCHED_FIFO 60 on CPU 5, and moves IgH's EtherCAT-OP thread to CPU 5.
 # Not persistent: a reboot undoes it.
 set -e
-IF=enP4p65s0
-CPU=5
+IF=${IFACE:-enP4p65s0}      # the leg line's NIC (MASTERn_DEVICE in /etc/ethercat.conf)
+CPU=${CPU:-5}
 irqs=$(grep -E "$IF|0004:41:00" /proc/interrupts | cut -d: -f1 | tr -d ' ')
 [ -n "$irqs" ] || { echo "no IRQ found for $IF"; exit 1; }
 for i in $irqs; do

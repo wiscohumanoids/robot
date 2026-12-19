@@ -229,13 +229,34 @@ def stage_hold(spec, backend, seconds=3.0, kp=10.0, kd=0.5, max_lag_deg=3.0):
     return worst
 
 
-REFERENCE_TOL = 2.0 * DEG        # before the first powered command: every motor this close to the reference start
+# Before the first powered command, every motor this close to where the leg hung when the calibration was written.
+# The hips hang repeatably (power cycle: within 0.3 deg, the Pi 2026-12-19); friction leaves the knee anywhere within
+# ~30 deg of straight (281 -> 263 deg across v1-v5 in 25 min) and the feet drift tens of degrees under the damped hold.
+# What this catches: a reading that shifted (hip roll -125 deg after a power cycle, 2026-12-19), a leg left posed.
+HANG_TOL_DEG = {'hip_pitch': 8.0, 'hip_roll': 8.0, 'hip_yaw': 5.0, 'knee': 40.0,
+                'ankle_motor_a': 30.0, 'ankle_motor_b': 30.0}
 
 
-def at_reference(states, calib, tol=REFERENCE_TOL):
+def hang_tol(motor):
+    return HANG_TOL_DEG.get(motor.split('_', 1)[1], 5.0) * DEG
+
+
+def hang_pose(calib):
+    """{motor: rad} where the leg hung when `calib` was written, in its coordinates: hang_rad (every file the tools
+    write), else a relative reference's commissioning start_rad. None if the file has neither."""
+    calib = calib or {}
+    if calib.get('hang_rad'):
+        return calib['hang_rad']
+    if calib.get('coordinate_frame') == 'relative':
+        return (calib.get('commissioning') or {}).get('start_rad')
+    return None
+
+
+def at_reference(states, calib, tol=None):
     """Problems that make the first powered command unsafe: a motor outside its calibration window (the controller
-    would clamp its hold target into the window: a swing at the drive cap), or, under a relative reference, a motor
-    more than `tol` from where the reference was captured (a moved foot, a multi-turn count lost at power-on).
+    would clamp its hold target into the window: a swing at the drive cap), or a motor further from where the leg hung
+    when the calibration was written than its tolerance (tol: rad for every motor, default HANG_TOL_DEG per joint): a
+    reading that shifted at power-on, a joint left posed. In every frame, zeroed or relative (review, 2026-12-19).
     Empty list = safe to command."""
     calib = calib or {}
     problems = []
@@ -243,12 +264,28 @@ def at_reference(states, calib, tol=REFERENCE_TOL):
         if m in states and not lo <= states[m].q <= hi:
             problems.append('%s at %+.1f deg is outside its window %+.1f..%+.1f' % (
                 m, states[m].q / DEG, lo / DEG, hi / DEG))
-    start = (calib.get('commissioning') or {}).get('start_rad') if calib.get('coordinate_frame') == 'relative' else None
-    for m, q0 in (start or {}).items():
-        if m in states and abs(states[m].q - q0) > tol:
-            problems.append('%s is %+.1f deg from where the reference was captured' % (
-                m, (states[m].q - q0) / DEG))
+    for m, q0 in (hang_pose(calib) or {}).items():
+        t = hang_tol(m) if tol is None else tol
+        if m in states and abs(states[m].q - q0) > t:
+            problems.append('%s is %+.1f deg from where it hung when this calibration was written (tolerance %.0f): '
+                            'a joint left posed, or a reading that shifted' % (m, (states[m].q - q0) / DEG, t / DEG))
     return problems
+
+
+def hand_over_for_relaunch(searcher, backend, hang, joints, log=print):
+    """Before asking the operator to restart the launch: the leg back where it hung, then nothing of this process
+    commands it any more (release, and the node leaves the graph). Otherwise the CommandKeeper re-sends the last hold,
+    in the OLD coordinates, into the new launch, which applies it in the NEW ones (review, 2026-12-19). Raises
+    StageFailed, before anything is written, if the leg did not get back."""
+    if searcher is not None:
+        stuck = searcher.return_all(hang, joints, log=log)
+        if stuck:
+            raise StageFailed('%s did not get back to where it hung: not asking for a relaunch (the last command is '
+                              'still held; support the leg)' % ', '.join(stuck))
+    if backend is not None:
+        backend.release()
+        if hasattr(backend, 'close'):
+            backend.close()
 
 
 def confirm_powered(stage, text, ask=input):
@@ -379,6 +416,9 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
         if powered:
             from .leg_lines import require_preflight
             require_preflight(side)             # PDO mapping / encoder / rated current checked before any enable
+            if backend is not None:             # the feedback stages' node: never commanded, but it is a publisher
+                hand_over_for_relaunch(None, backend, {}, [], log)
+                backend = None
             log('\nRestart the launch for the powered stages:\n  ros2 launch wisco_ethercat_ros2_hw legs.launch.py '
                 'side:=%s master:=N enable_motion:=true' % side)
             ask('Press Enter once it is running and the leg hangs free ')
@@ -393,6 +433,11 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                 from .hardware_config import HardwareConfig
                 from .leg_lines import package_file
                 st = backend.wait_fresh()
+                from .leg_rom import require_sole_commander
+                try:
+                    require_sole_commander(backend)
+                except RuntimeError as e:
+                    raise StageFailed(str(e))
                 cal = (yaml.safe_load(open(calib)) or {}) if calib else {}
                 problems = at_reference(st, cal)
                 if problems:
@@ -467,6 +512,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     ans = ask('Type YES to write these zeros as a new calibration version: ')
                     if ans.strip() != 'YES':
                         raise StageFailed('stop zeros not written (the relative reference stays loaded)')
+                    hand_over_for_relaunch(searcher, backend, hang, back, log)
+                    searcher = backend = None
                     calib = lz.write_calibration_data(table, data, previous=calib)
                     results[stage] = os.path.basename(calib)
                     log('wrote %s' % calib)
@@ -525,6 +572,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                         results[stage] = {'written': False, 'rows': rows}
                     else:
                         new = {r['joint']: r['refined_zero_deg'] * _D for r in rows if r['source'] != 'pose'}
+                        hand_over_for_relaunch(searcher, backend, hang, back, log)
+                        searcher = backend = None
                         calib = lz.write_calibration(table, new, previous=calib,
                                                      extra={'zeroing': {'method': 'pose zero refined (leg_autocal)',
                                                                         'refinement': rows}})

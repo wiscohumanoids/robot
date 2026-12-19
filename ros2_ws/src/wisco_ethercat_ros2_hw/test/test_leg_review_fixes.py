@@ -161,8 +161,10 @@ def test_collect_ramps_and_holds_unzeroed_ankles(setup, tmp_path):
             self.q.update(right_ankle_motor_a=-2.7577, right_ankle_motor_b=-0.4364)    # raw, unsolvable
             self.sent = []
 
-        def read(self):
-            return {m: MotorState(q=v, status_word=0x0237) for m, v in self.q.items()}
+        def read(self):                                               # holding torque = the CAD gravity there
+            g = model.gravity(np.array([self.q.get(n, 0.0) for n in model.names]))
+            return {m: MotorState(q=v, tau=float(g[model.names.index(m)]) if m in model.names else 0.0,
+                                  status_word=0x0237) for m, v in self.q.items()}
 
         def command(self, targets, kp, kd, ff=None):
             self.sent.append(dict(targets))
@@ -202,11 +204,22 @@ def test_at_reference():
            'commissioning': {'start_rad': {'right_knee': 4.39, 'right_hip_pitch': -8.33}}}
     ok = {'right_knee': MotorState(q=4.40), 'right_hip_pitch': MotorState(q=-8.32)}
     assert la.at_reference(ok, cal) == []
-    moved = {'right_knee': MotorState(q=4.39 + 5 * DEG), 'right_hip_pitch': MotorState(q=-8.33)}
-    assert 'right_knee is +5.0 deg' in la.at_reference(moved, cal)[0]
+    # per-joint tolerances (2026-12-19): friction leaves the knee anywhere within ~30 deg; the hips hang repeatably
+    knee_rests = {'right_knee': MotorState(q=4.39 + 25 * DEG), 'right_hip_pitch': MotorState(q=-8.33)}
+    assert la.at_reference(knee_rests, cal) == []
+    moved = {'right_knee': MotorState(q=4.39), 'right_hip_pitch': MotorState(q=-8.33 + 10 * DEG)}
+    assert 'right_hip_pitch is +10.0 deg from where it hung' in la.at_reference(moved, cal)[0]
+    assert la.at_reference(knee_rests, cal, tol=2 * DEG)                       # an explicit tolerance for every motor
     lost = {'right_knee': MotorState(q=4.39 - 2 * math.pi), 'right_hip_pitch': MotorState(q=-8.33)}   # a turn lost
     probs = la.at_reference(lost, cal)
-    assert any('outside its window' in p for p in probs) and any('from where the reference' in p for p in probs)
+    assert any('outside its window' in p for p in probs) and any('from where it hung' in p for p in probs)
+    # zeroed files are checked too (review, 2026-12-19): the hip roll reading shifted -125 deg at a power cycle,
+    # inside its wide window
+    zeroed = {'coordinate_frame': 'urdf', 'soft_limits_rad': {'right_hip_roll': [-3.6, 3.6]},   # v6: +/-205 deg
+              'hang_rad': {'right_hip_roll': 0.02}}
+    assert la.at_reference({'right_hip_roll': MotorState(q=0.03)}, zeroed) == []
+    assert 'right_hip_roll is -125.4 deg' in la.at_reference({'right_hip_roll': MotorState(q=0.02 - 2.1886)},
+                                                             zeroed)[0]
     urdf = {'coordinate_frame': 'urdf', 'soft_limits_rad': {'right_ankle_motor_a': [-2.8, -2.7]}}
     assert la.at_reference({'right_ankle_motor_a': MotorState(q=0.0)}, urdf)
 
@@ -278,3 +291,107 @@ def test_knee_only_search_does_not_fold_the_knee(setup):
     # after the second upper contact the knee only backs off (5 deg) and returns: never held folded at 150 deg
     assert sim.max_target['right_knee'][1] <= upper + ss.LAG_CONTACT + 1e-6
     assert leg.read()['right_knee'].q == pytest.approx(start['right_knee'], abs=1.0 * DEG)
+
+
+# review 2026-12-19, A: nothing of the tool may command into the next launch ------------------------------------------
+
+class _Handover:
+    def __init__(self, stuck=()):
+        self.calls, self.stuck = [], list(stuck)
+
+    def return_all(self, hang, joints, log=print):
+        self.calls.append('return')
+        return self.stuck
+
+    def release(self):
+        self.calls.append('release')
+
+    def close(self):
+        self.calls.append('close')
+
+
+def test_hand_over_before_a_relaunch():
+    """stops_proposal / zero_proposal asked for a relaunch while the CommandKeeper still re-sent the last hold, in the
+    old coordinates, into the new launch. Now: back where it hung, release, leave the graph; then write and ask."""
+    import inspect
+    h = _Handover()
+    la.hand_over_for_relaunch(h, h, {}, [], log=lambda *_: None)
+    assert h.calls == ['return', 'release', 'close']
+    h = _Handover(stuck=['right_knee'])
+    with pytest.raises(la.StageFailed, match='did not get back'):
+        la.hand_over_for_relaunch(h, h, {}, [], log=lambda *_: None)
+    assert h.calls == ['return']                                   # still holding: nothing released, nothing written
+    src = inspect.getsource(la.run)
+    for stage in ("elif stage == 'stops_proposal'", "elif stage == 'zero_proposal'"):
+        body = src[src.index(stage):]
+        assert body.index('hand_over_for_relaunch') < body.index('write_calibration') < body.index('wait_for_reload')
+    assert 'require_sole_commander' in src
+
+
+def test_sole_commander():
+    from wisco_ethercat_ros2_hw.leg_rom import require_sole_commander
+
+    class B:
+        others = []
+
+        def other_commanders(self):
+            return self.others
+    b = B()
+    require_sole_commander(b)
+    b.others = ['leg_slider_node']
+    with pytest.raises(RuntimeError, match='leg_slider_node also publish'):
+        require_sole_commander(b)
+    require_sole_commander(object())                               # a simulated backend: no ROS graph
+
+
+# review 2026-12-19, B / C: the hanging pose follows every new zero; held motors keep wide windows ----------------------
+
+def test_hang_pose_follows_new_zeros(tmp_path):
+    from wisco_ethercat_ros2_hw import leg_stop_search as ss
+    from wisco_ethercat_ros2_hw import leg_zero as lz
+    table = lz.LegTable()
+    table.calib_dir = str(tmp_path)
+    start = {m: 0.5 + 0.1 * k for k, m in enumerate(table.side_motors('right'))}
+    ref = ss.reference_calibration(table, 'right', start)
+    res = {'right_knee': {'delta_rad': 0.2, 'range_ok': True, 'lower_estimate_deg': 0, 'upper_estimate_deg': 0}}
+    data = ss.stops_calibration(ref, res, start, table, 'right')
+    assert data['hang_rad']['right_knee'] == pytest.approx(start['right_knee'] - 0.2)
+    assert data['hang_rad']['right_hip_pitch'] == pytest.approx(start['right_hip_pitch'])
+    lo, hi = data['soft_limits_rad']['right_ankle_motor_a']                         # held, not +/-2 deg any more
+    assert hi - lo == pytest.approx(2 * ss.HELD_WINDOW)
+    p1 = lz.write_calibration_data(table, data)
+    p2 = lz.write_calibration(table, {'right_hip_pitch': 0.3}, previous=p1)
+    out = yaml.safe_load(open(p2))
+    assert out['hang_rad']['right_hip_pitch'] == pytest.approx(start['right_hip_pitch'] - 0.3)
+    assert out['hang_rad']['right_knee'] == pytest.approx(start['right_knee'] - 0.2)
+    p0 = lz.write_calibration_data(table, ref)                                       # relative -> zeroed
+    out = yaml.safe_load(open(lz.write_calibration(table, {'right_knee': 1.0}, previous=p0)))
+    assert out['hang_rad']['right_knee'] == pytest.approx(start['right_knee'] - 1.0)
+
+
+# review 2026-12-19: collect stops when a torque is not gravity (blocked), standalone collect refuses -----------------
+
+def test_collect_guard_stops_a_blocked_joint(setup, tmp_path):
+    from wisco_ethercat_ros2_hw import leg_gravity as lg
+    table, _, model, plan = setup
+    cal = tmp_path / 'zeroed.yaml'
+    cal.write_text(yaml.safe_dump({'version': 1, 'coordinate_frame': 'urdf',
+                                   'zero_offsets_rad': {m: 0.0 for m in table.side_motors('right')}}))
+    spec = side_spec('right', None, str(cal))
+    q = {m: 0.0 for m in spec.motors}
+    q['right_hip_pitch'] = 0.5
+    extra = {'right_hip_pitch': 3.0}
+
+    class B:
+        def read(self):
+            jq = spec.joint_positions(q, skip_unsolvable=True)
+            g = model.gravity(np.array([jq.get(n, 0.0) for n in model.names]))
+            return {m: MotorState(q=v, tau=(float(g[model.names.index(m)]) if m in model.names else 0.0)
+                                  + extra.get(m, 0.0), status_word=0x0237) for m, v in q.items()}
+    names = [j.name for j in spec.joints]
+    lg.guard(B(), spec, model, names)                                       # friction-sized: fine
+    extra['right_hip_pitch'] = 12.0                                         # pushing into something
+    with pytest.raises(RuntimeError, match='right_hip_pitch torque .* off the CAD gravity'):
+        lg.guard(B(), spec, model, names)
+    with pytest.raises(SystemExit, match='leg_autocal --side right --from gravity'):
+        lg.main(['collect', '--only-side', 'right'])

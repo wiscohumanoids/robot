@@ -54,6 +54,8 @@ GRAVITY_REFERENCED = ('knee', 'hip_roll', 'hip_pitch')     # these hang at ~0: t
 RAMP_S = 2.0                     # the feedforward reaches its share of the cap in ~2 s of full lag
 NO_PROGRESS_S = 4.0              # less than 1 deg in this long, below the cap: abort
 JOG = 2.0 * DEG                  # the pre-search jog
+HELD_WINDOW = 60.0 * DEG         # window of a motor that is only held (an unzeroed ankle): where the foot may drift
+                                 # under the damped hold and still be commanded (2026-12-05_v6.yaml, user 2026-12-18)
 JOG_SEEN = 1.0 * DEG
 JOG_TIMEOUT_S = 3.0
 SETTLE_S = 3.0                   # a move: this long at its target to settle within 1 deg ...
@@ -116,7 +118,8 @@ def controller_limits(hw, motors):
 
 def reference_calibration(table, side, start, previous=None, searched=None):
     """The relative calibration the powered search runs under: windows around `start` ({motor: rad, current
-    coordinates}): searched joints +/- (table span + WINDOW_EXTRA), every other motor +/- 2 deg."""
+    coordinates}): searched joints +/- (table span + WINDOW_EXTRA), every other motor +/- HELD_WINDOW. hang_rad: where
+    the leg hung, in this file's coordinates (leg_autocal.at_reference)."""
     searched = searched or ['%s_%s' % (side, j) for j in ORDER]
     soft = {}
     for m, q in start.items():
@@ -124,12 +127,13 @@ def reference_calibration(table, side, start, previous=None, searched=None):
             span = table.stop_reference(m, 'upper') - table.stop_reference(m, 'lower')
             w = span + WINDOW_EXTRA
         else:
-            w = 2.0 * DEG
+            w = HELD_WINDOW
         soft[m] = [float(q - w), float(q + w)]
     prev = previous or {}
     return {'robot': 'wisco_v1_legs', 'coordinate_frame': 'relative',
             'zero_offsets_rad': dict(prev.get('zero_offsets_rad') or {}),
             'soft_limits_rad': soft,
+            'hang_rad': {m: float(q) for m, q in start.items()},
             'commissioning': {'method': 'leg_stop_search', 'relative_motion': True,
                               'start_rad': {m: float(q) for m, q in start.items()}, 'searched': list(searched)}}
 
@@ -455,8 +459,10 @@ def stops_calibration(previous, results, start, table, side, written_zeros=None)
     soft = {}
     for m, q in start.items():
         if m not in zeros:
-            soft[m] = [float(q - 2.0 * DEG), float(q + 2.0 * DEG)]
-    data = {'robot': 'wisco_v1_legs', 'coordinate_frame': 'urdf', 'zero_offsets_rad': zeros,
+            soft[m] = [float(q - HELD_WINDOW), float(q + HELD_WINDOW)]
+    # where the leg hung, in the new coordinates: q = direction * raw - zero, so a zero that grows by d moves it by -d
+    hang = {m: float(q - (zeros.get(m, 0.0) - prev_zeros.get(m, 0.0))) for m, q in start.items()}
+    data = {'robot': 'wisco_v1_legs', 'coordinate_frame': 'urdf', 'zero_offsets_rad': zeros, 'hang_rad': hang,
             'zeroing': {'method': 'powered stop search (leg_autocal)',
                         'joints': {n: {k: v for k, v in r.items() if k != 'delta_rad'} | {'delta_deg': r['delta_rad'] / DEG}
                                    for n, r in results.items()}}}

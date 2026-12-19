@@ -501,6 +501,14 @@ NOT_ENABLED_HELP = ('if legs.launch.py is already running with enable_motion:=tr
                     'again')
 
 
+def require_sole_commander(backend):
+    """Raise if anything else publishes the leg's commands (backends without a ROS graph: nothing to check)."""
+    others = backend.other_commanders() if hasattr(backend, 'other_commanders') else []
+    if others:
+        raise RuntimeError('%s also publish %s: stop them first (two commanders fight, and a stale command lands on '
+                           'the next launch)' % (', '.join(others), RosBackend.COMMAND_TOPIC))
+
+
 def init_rclpy(rclpy):
     """rclpy.init WITHOUT rclpy's SIGINT handler. Its handler shuts the context down on Ctrl-C before the tool's
     KeyboardInterrupt handling runs, so the promised "Ctrl-C: back to where it hung, then release" died on "publisher's
@@ -626,6 +634,30 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         keeper = getattr(self, 'keeper', None)
         if keeper is not None:
             keeper.release()
+
+    COMMAND_TOPIC = '/mit_controller/commands'
+
+    def other_commanders(self, settle_s=1.0):
+        """Nodes other than this one that publish /mit_controller/commands (another tool, a stale process): two
+        commanders fight, and a stale one's last command lands on the next launch. Spins settle_s first so discovery
+        has seen them."""
+        end = time.monotonic() + settle_s
+        while time.monotonic() < end:
+            self._spin(0.05)
+        me = self.node.get_name()
+        return sorted({i.node_name for i in self.node.get_publishers_info_by_topic(self.COMMAND_TOPIC)
+                       if i.node_name != me})
+
+    def close(self):
+        """Stop commanding and leave the ROS graph: before a relaunch nothing of this process may still publish a
+        command (the keeper would re-send an old-frame hold into the new launch: review, 2026-12-19)."""
+        keeper = getattr(self, 'keeper', None)
+        if keeper is not None:
+            keeper.close()
+        node = getattr(self, 'node', None)
+        if node is not None:
+            node.destroy_node()
+            self.node = None
 
     def wait_fresh(self, timeout_s=FEEDBACK_WAIT_S):
         """After a relaunch: wait until /joint_states is live again (the in-use file is written before EtherCAT is up)."""
@@ -933,8 +965,18 @@ def main(argv=None):   # pragma: no cover - needs the robot
         hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), args.joints_file or
                             os.path.join(wisco_dir(), 'config', 'legs.yaml'),
                             open(os.path.join(wisco_dir(), 'urdf', 'legs.urdf')).read())
+        from .leg_autocal import at_reference
+        from .leg_lines import read_in_use, require_preflight
         from .leg_soem import require_commands_reach_drives
+        # the same gates as leg_autocal's powered stages (review, 2026-12-19: standalone powered skipped them)
+        calib_path = args.calibration or read_in_use()[1]
+        calib = (yaml.safe_load(open(calib_path)) or {}) if calib_path else {}
         try:
+            require_preflight(args.side)
+            require_sole_commander(backend)
+            problems = at_reference(backend.read(), calib)
+            if problems:
+                raise RuntimeError('not commanding anything: ' + '; '.join(problems))
             require_commands_reach_drives(hw, spec.motors)        # before anything is commanded
         except RuntimeError as e:
             sys.exit('refused: %s' % e)

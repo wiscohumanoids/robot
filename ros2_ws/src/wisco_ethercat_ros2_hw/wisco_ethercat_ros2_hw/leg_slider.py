@@ -10,7 +10,8 @@ the right leg (salvaged into the package: robots/wisco_v1/test_logs/2026-12-18_p
 Safety (the same push as leg_demo / the stop search, wisco_ethercat_ros2_hw.leg_stop_search.Searcher):
   - refuses to start unless every drive is enabled and fault-free, every drive takes its commands (0x2001 read over
     SDO, leg_soem.require_commands_reach_drives: the stuck-drive race) and every motor is inside its calibration
-    window;
+    window and near where the leg hung when the calibration was written (a reading that shifted at power-on would
+    otherwise be "returned" to the reference's hanging pose); nothing else may publish the leg's commands;
   - sliders are degrees RELATIVE to the hanging pose of the loaded reference (commissioning start_rad; where the
     leg is when the reference is missing), start where the leg is now, limited per joint (LIMITS_DEG) and
     3 deg inside the controller's window (the ankle motors' windows are +/-2 deg unless the reference widens them,
@@ -181,6 +182,8 @@ def main(argv=None):   # pragma: no cover - moves the robot
         sys.exit('refused: %s not enabled (or faulted): start legs.launch.py ... enable_motion:=true (%s)'
                  % (', '.join(off), NOT_ENABLED_HELP))
     try:
+        from wisco_ethercat_ros2_hw.leg_rom import require_sole_commander
+        require_sole_commander(backend)
         require_commands_reach_drives(hw, spec.motors)
     except RuntimeError as e:
         sys.exit('refused: %s' % e)

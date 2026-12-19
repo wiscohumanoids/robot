@@ -164,7 +164,8 @@ def test_reference_and_final_calibrations_load(setup, tmp_path):
     hw = HardwareConfig(MODELS, str(side_table), urdf, calibration_file=path, template_file=TEMPLATE)
     lim = {j.name: j.position_limits for j in hw.joints}
     assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - 330 * DEG)
-    assert lim['right_ankle_motor_a'] == pytest.approx((0.3 - 2 * DEG, 0.3 + 2 * DEG))
+    assert lim['right_ankle_motor_a'] == pytest.approx((0.3 - 60 * DEG, 0.3 + 60 * DEG))     # held: ss.HELD_WINDOW
+    assert ref['hang_rad'] == start
     params = hw.controller_parameters()
     assert params['position_min'][0] == pytest.approx(lim['right_hip_pitch'][0])
     # an arm-style relative reference without the leg method is still refused for the legs

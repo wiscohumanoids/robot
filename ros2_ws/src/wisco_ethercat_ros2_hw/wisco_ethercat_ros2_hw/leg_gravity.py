@@ -168,7 +168,32 @@ def ankle_joint_torques(spec, motor_tau, joint_q):
 RAMP_SPEED = 0.2                 # rad/s, every joint at once, between holds
 
 
-def ramp(backend, spec, model, frm, to, kps, kds, hold, speed=RAMP_SPEED):
+UNEXPLAINED_NM = 10.0    # collect aborts when a joint's torque differs this much from the CAD gravity at its angle
+GUARD_EVERY = 5          # cycles between guard() checks in collect (10 Hz at 50 Hz: a gravity + linkage solve each)
+
+
+def guard(backend, spec, model, names, where=''):
+    """One check while collect() moves or holds: every drive enabled and fault-free, and every posed single-motor
+    joint's torque within UNEXPLAINED_NM of the CAD gravity at its measured angle. kp 40 with no feedforward pushes
+    kp x (target - q) into anything in the way (a pose 60 deg out: ~40 Nm); gravity and friction explain the rest
+    (review, 2026-12-19). Returns the states."""
+    st = backend.read()
+    bad = [m for m, s in st.items() if s.fault or not s.enabled]
+    if bad:
+        raise RuntimeError('%s faulted or left operation enabled%s' % (', '.join(bad), where))
+    jq = spec.joint_positions({m: s.q for m, s in st.items()}, skip_unsolvable=True)
+    g = model.gravity(np.array([jq.get(n, 0.0) for n in model.names]))
+    for n in names:
+        if n in st and n in model.names:
+            extra = st[n].tau - float(g[model.names.index(n)])
+            if abs(extra) > UNEXPLAINED_NM:
+                raise RuntimeError('%s torque %.1f Nm is %+.1f Nm off the CAD gravity at %+.1f deg%s: blocked, or the '
+                                   'model is far off; stopped' % (n, st[n].tau, extra, jq.get(n, 0.0) * 180 / math.pi,
+                                                                 where))
+    return st
+
+
+def ramp(backend, spec, model, frm, to, kps, kds, hold, speed=RAMP_SPEED, check=None):
     """Command a straight joint-space line from pose `frm` to `to` (model.names order) at `speed` (the joint moving
     furthest sets the time), held motors staying at `hold`. Never a step: collect() used to jump straight to each
     pose at full stiffness (review, 2026-12-18)."""
@@ -180,6 +205,8 @@ def ramp(backend, spec, model, frm, to, kps, kds, hold, speed=RAMP_SPEED):
         q = np.asarray(frm) + (np.asarray(to) - np.asarray(frm)) * (i / n)
         backend.command(spec.motor_targets({nm: q[model.names.index(nm)] for nm in names}, hold), kps, kds)
         backend.wait()
+        if check is not None:
+            check()
 
 
 def collect(backend, spec, model: LegModel, poses, kp=40.0, kd=2.0, hold_s=HOLD_S, approach=APPROACH, log=print,
@@ -203,14 +230,22 @@ def collect(backend, spec, model: LegModel, poses, kp=40.0, kd=2.0, hold_s=HOLD_
     for k, q in enumerate(poses):
         q = np.asarray(q, float).copy()
         taus, qs = [], []
+
+        cycle = [0]
+
+        def check(k=k):
+            cycle[0] += 1
+            if cycle[0] % GUARD_EVERY == 0:
+                guard(backend, spec, model, names, ' (pose %d)' % k)
         for sgn in (+1, -1):
             for target in (q + sgn * approach, q):
-                ramp(backend, spec, model, cur, target, kps, kds, held, speed)
+                ramp(backend, spec, model, cur, target, kps, kds, held, speed, check=check)
                 cur = target
                 pose = {nm: target[model.names.index(nm)] for nm in names}
                 for _ in range(steps):
                     backend.command(spec.motor_targets(pose, held), kps, kds)
                     backend.wait()
+                    check()
             try:
                 st = backend.read()
             except BusError as e:
@@ -316,12 +351,12 @@ def main(argv=None):   # pragma: no cover - CLI; collect needs the robot
         P = [p.tolist() for p in pose_set(model, args.side, args.count)]
         yaml.safe_dump({'joints': model.names, 'poses': P}, open(args.out, 'w'))
     elif args.step == 'collect':
-        from .leg_rom import RosBackend, side_spec
-        spec = side_spec(args.only_side)            # one leg: legs.launch.py side:=... (its 6 motors)
-        P = [np.array(p) for p in yaml.safe_load(open(args.poses))['poses']]
-        rows = collect(RosBackend(spec), spec, model, P)
-        measured = [n for n in model.names if not args.only_side or n.startswith(args.only_side + '_')]
-        yaml.safe_dump({'joints': model.names, 'measured': measured, 'holds': rows}, open(args.out, 'w'))
+        # Standalone, collect loaded no calibration (every motor "unzeroed", so nothing was posed and every torque
+        # recorded as 0) and had none of the powered guards: preflight, the hanging-pose check, the drive check, a
+        # single commander, the way back on Ctrl-C (review, 2026-12-19). The guarded path is leg_autocal's stage.
+        sys.exit('leg_gravity collect runs inside leg_autocal, with its guards: `leg_autocal --side %s --from gravity '
+                 '--until gravity` (powered launch up, leg hanging), then `leg_gravity fit --data ...`'
+                 % (args.only_side or args.side))
     elif args.step == 'fit':
         d = yaml.safe_load(open(args.data))
         prop = proposal(model, [np.array(r['q']) for r in d['holds']], [np.array(r['tau']) for r in d['holds']],

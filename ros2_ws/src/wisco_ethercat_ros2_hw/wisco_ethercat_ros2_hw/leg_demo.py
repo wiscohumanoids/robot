@@ -9,7 +9,8 @@ loaded: the launch refuses motion otherwise).
 
 What it does: reads where the leg hangs now; refuses unless every drive is enabled and fault-free, every drive is
 taking its commands (its 0x2001 kd read over SDO, leg_soem.require_commands_reach_drives) and every motor is inside its
-calibration window (the controller would clamp a target outside it); asks for a typed YES; then moves ONLY
+calibration window (the controller would clamp a target outside it) and near where the leg hung when the calibration
+was written (leg_autocal.HANG_TOL_DEG); asks for a typed YES; then moves ONLY
 hip pitch, slowly (0.1 rad/s), by --lift-deg from where it is (no zero is used), holds it, and brings it back. Only
 hip pitch: its encoder scale is confirmed (a 90 deg hand swing read 96 deg). Hip roll's and the knee's are not yet:
 the 2026-12-18 sweep that suggested 4x ran during EtherCAT dropouts (BRINGUP.md, Phase 2). Until they are confirmed,
@@ -46,11 +47,11 @@ class DemoRefused(RuntimeError):
 
 
 def window_problems(states, calib):
-    """Motors outside their calibration windows (the controller clamps every target into them)."""
+    """Motors outside their calibration windows (the controller clamps every target into them), or further from where
+    the leg hung when the calibration was written than leg_autocal.HANG_TOL_DEG: a reading that shifted at power-on
+    would otherwise be "returned" to the reference's hanging pose (hip roll -125 deg, the Pi 2026-12-19)."""
     from .leg_autocal import at_reference
-    cal = dict(calib or {})
-    cal.pop('commissioning', None)            # the leg may have been moved by hand since a reference was captured
-    return at_reference(states, cal)
+    return at_reference(states, calib)
 
 
 def lift_cap(model, joint, lift_rad, drive_cap_nm):
@@ -162,6 +163,11 @@ def main(argv=None):   # pragma: no cover - moves the robot
     joint = '%s_hip_pitch' % args.side
     cap, gravity = lift_cap(LegModel(), joint, args.lift_deg * DEG, ss.drive_caps(hw, [joint])[joint])
     backend = RosBackend(spec)
+    from .leg_rom import require_sole_commander
+    try:
+        require_sole_commander(backend)
+    except RuntimeError as e:
+        sys.exit('refused: %s' % e)
     searcher = ss.Searcher(backend, spec.motors, {j.name: j.model_name for j in hw.joints}, speed=SPEED,
                            limits=ss.controller_limits(hw, spec.motors))
     print('calibration: %s; %s gravity on the lift up to %.1f Nm, push cap %.1f Nm' % (
