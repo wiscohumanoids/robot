@@ -63,7 +63,9 @@ user, logged in `test_logs/`.
 - [x] ROM sweep: passive and powered, tested against a simulated leg.
 
 ### Phase 1: Pi and network (HW)
-- [ ] RK3588 PREEMPT_RT kernel. IgH built with two masters: `MASTER0_DEVICE` = left-leg port,
+- [x] RK3588 PREEMPT_RT kernel: `6.18.64-current-rockchip64 #1 SMP PREEMPT_RT` (checked 2026-12-18). The RT thread
+      runs on isolated CPU4, and the NIC's NAPI thread on CPU5 at FIFO 60.
+- [ ] IgH built with two masters: `MASTER0_DEVICE` = left-leg port,
       `MASTER1_DEVICE` = right-leg port (MACs in `/etc/ethercat.conf`). `ethercat master -m 0` and `-m 1` both list
       their 6 drives in the order of `config/legs.yaml`.
 - [ ] Laptop over the USB Ethernet adapter: ROS domain and DDS settings, clock sync.
@@ -318,9 +320,14 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
       waits up to 5 s (EC_DC_SYNC_WAIT_MS) for the slave's DC system-time difference to settle, then warns "did not
       sync" and starts SYNC0 anyway. SYNC0 started on an unsynced clock may never fire, or fire at the wrong time, so
       the drive never latches its outputs. That would make a stuck drive a slow one only sometimes.
-    - Decisive check: `dmesg | grep -iE "did not sync|AL status|sync"` after a launch with a stuck drive.
-    - Likely contributor: the Pi is not on a PREEMPT_RT kernel yet (Phase 1), and the master writes its application
-      time into the reference clock every cycle, so cycle jitter disturbs the clock the drives discipline to.
+    - Checked against the kernel log of five launches: "Slave did not sync after 5000 ms" occurs, but it does not
+      predict the stuck drive. Some drives that warned worked; some that got stuck never warned, though their OP
+      steps took about 4.4 s, just under the wait. Slave 0 warns on almost every launch. So DC settling is slow on
+      this line, but the warning is not the trigger.
+    - Still open: the per-slave SYNC0 phase (the random shift above). Discriminator: the `dc_sync:=false` run below.
+      If DC stays in use, read every slave during a stuck launch and compare stuck against working: SYNC0 start
+      time 0x0990, system-time difference 0x092C, DC activation 0x0981 (`ethercat reg_read`), and over SDO 0x1C32
+      subs 0x01 (sync mode), 0x0B (SM events missed), 0x0C (cycle time too small) and 0x20 (sync error).
   - **Test:** `legs.launch.py ... dc_sync:=false` runs the ESI's SM-synchron mode (no SYNC0; outputs taken when
     the frame arrives). If ten powered launches in a row all pass the 0x2001 check, make that the legs' default.
     If not, compare each drive's SYNC0 start time (`ethercat reg_read -p K 0x0990 8`) against which drive ignores.
