@@ -64,7 +64,8 @@ user, logged in `test_logs/`.
 
 ### Phase 1: Pi and network (HW)
 - [x] RK3588 PREEMPT_RT kernel: `6.18.64-current-rockchip64 #1 SMP PREEMPT_RT` (checked 2026-12-18). The RT thread
-      runs on isolated CPU4, and the NIC's NAPI thread on CPU5 at FIFO 60.
+      runs on isolated CPU4, and the NIC's NAPI thread on CPU5 at FIFO 60. Set up by `tools/pi/setup_opi5plus_rt.sh`.
+      **After every reboot**, run `sudo tools/pi/pin_ethercat_irq.sh`: the NIC IRQ and NAPI pinning do not persist.
 - [ ] IgH built with two masters: `MASTER0_DEVICE` = left-leg port,
       `MASTER1_DEVICE` = right-leg port (MACs in `/etc/ethercat.conf`). `ethercat master -m 0` and `-m 1` both list
       their 6 drives in the order of `config/legs.yaml`.
@@ -331,6 +332,10 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   - **Test:** `legs.launch.py ... dc_sync:=false` runs the ESI's SM-synchron mode (no SYNC0; outputs taken when
     the frame arrives). If ten powered launches in a row all pass the 0x2001 check, make that the legs' default.
     If not, compare each drive's SYNC0 start time (`ethercat reg_read -p K 0x0990 8`) against which drive ignores.
+- **A `/joint_states stale for 0.8 s`** stopped leg_slider once (2026-12-18) with no EtherCAT warning in the kernel
+  log: RosBackend's staleness check fired on something other than the bus. Candidates: the joint_state_broadcaster's
+  non-RT publisher thread starved on CPUs 0-3, or DDS. Look at it next session (`ros2 topic hz /joint_states`
+  against CPU load).
 - **Stopping on bus loss** means the hardware deactivates: the masters stop sending frames, and every drive on both
   lines faults through its SM watchdog (100 ms, guessed) and drops torque. The legs go limp, so they must hang on the
   gantry until a hold-on-loss behaviour is decided.

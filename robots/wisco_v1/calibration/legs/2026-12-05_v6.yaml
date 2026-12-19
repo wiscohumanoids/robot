@@ -1,0 +1,44 @@
+# Relative reference: 2026-12-05_v5.yaml with the right ankle motors windows widened to +/-60 deg (leg_slider).
+version: 5
+joint_config_hash: 155f1718e975c9e3
+robot: wisco_v1_legs
+coordinate_frame: relative
+zero_offsets_rad: {}
+soft_limits_rad:
+  right_hip_pitch:
+  - -14.341408493577774
+  - -2.8222354304151986
+  right_hip_roll:
+  - 2.115348853849942
+  - 9.271198787026691
+  right_hip_yaw:
+  - -5.470828763015592
+  - 5.9087179599874355
+  right_knee:
+  - 1.5454590121838847
+  - 7.654111394164037
+  right_ankle_motor_a:
+  - -3.592670889544145
+  - -1.49827578715095
+  right_ankle_motor_b:
+  - -1.5478505308427737
+  - 0.5465445715504215
+commissioning:
+  method: leg_stop_search
+  relative_motion: true
+  start_rad:
+    right_hip_pitch: -8.581821961996486
+    right_hip_roll: 5.693273820438317
+    right_hip_yaw: 0.21894459848592135
+    right_knee: 4.599785203173961
+    right_ankle_motor_a: -2.5454733383475476
+    right_ankle_motor_b: -0.5006529796461762
+  searched:
+  - right_knee
+  - right_hip_yaw
+  - right_hip_roll
+  - right_hip_pitch
+  ankle_windows: +/-60 deg around start_rad for the slider (user, 2026-12-18); copied
+    from 2026-12-05_v5.yaml otherwise
+previous: 2026-12-05_v5.yaml
+written: '2026-12-05T14:47:23'

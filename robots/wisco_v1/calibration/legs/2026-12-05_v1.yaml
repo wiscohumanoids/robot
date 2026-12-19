@@ -1,0 +1,40 @@
+version: 1
+joint_config_hash: c6e80e5902d9be1b
+robot: wisco_v1_legs
+coordinate_frame: relative
+zero_offsets_rad: {}
+soft_limits_rad:
+  right_hip_pitch:
+  - -13.991351947253396
+  - -2.646711809290255
+  right_hip_roll:
+  - 2.2030467485462495
+  - 9.184363756523567
+  right_hip_yaw:
+  - -5.440470590801453
+  - 5.764543207002142
+  right_knee:
+  - 1.4199335773640862
+  - 7.3540530341448065
+  right_ankle_motor_a:
+  - -2.7925965780114863
+  - -2.722783407931713
+  right_ankle_motor_b:
+  - -1.2712711316259029
+  - -1.2014579615461296
+commissioning:
+  method: leg_stop_search
+  relative_motion: true
+  start_rad:
+    right_hip_pitch: -8.319031878271826
+    right_hip_roll: 5.693705252534908
+    right_hip_yaw: 0.16203630810034514
+    right_knee: 4.386993305754446
+    right_ankle_motor_a: -2.7576899929715997
+    right_ankle_motor_b: -1.2363645465860162
+  searched:
+  - right_knee
+  - right_hip_yaw
+  - right_hip_roll
+  - right_hip_pitch
+written: '2026-12-05T13:08:03'

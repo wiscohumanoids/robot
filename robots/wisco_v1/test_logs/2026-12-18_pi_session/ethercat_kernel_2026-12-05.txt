@@ -1,0 +1,1102 @@
+Dec 05 13:49:45.304538 orangepi5-plus kernel: EtherCAT: Master driver 1.6.13 1.6.13-18-gde0aeca8
+Dec 05 13:49:45.304631 orangepi5-plus kernel: EtherCAT: 1 master waiting for devices.
+Dec 05 13:49:45.350981 orangepi5-plus kernel: ec_generic: EtherCAT master generic Ethernet device module 1.6.13 1.6.13-18-gde0aeca8
+Dec 05 13:49:45.351037 orangepi5-plus kernel: EtherCAT: Accepting C0:74:2B:F2:73:4A as main device for master 0.
+Dec 05 13:49:45.359847 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 13:49:45.953668 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:49:45.956563 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:49:46.958642 orangepi5-plus kernel: EtherCAT WARNING 0: 419 datagrams TIMED OUT!
+Dec 05 13:49:47.958552 orangepi5-plus kernel: EtherCAT WARNING 0: 422 datagrams TIMED OUT!
+Dec 05 13:49:48.959574 orangepi5-plus kernel: EtherCAT WARNING 0: 410 datagrams TIMED OUT!
+Dec 05 13:49:49.959536 orangepi5-plus kernel: EtherCAT WARNING 0: 406 datagrams TIMED OUT!
+Dec 05 13:49:50.959576 orangepi5-plus kernel: EtherCAT WARNING 0: 422 datagrams TIMED OUT!
+Dec 05 13:49:51.959536 orangepi5-plus kernel: EtherCAT WARNING 0: 423 datagrams TIMED OUT!
+Dec 05 13:49:52.959596 orangepi5-plus kernel: EtherCAT WARNING 0: 449 datagrams TIMED OUT!
+Dec 05 13:49:53.959595 orangepi5-plus kernel: EtherCAT WARNING 0: 434 datagrams TIMED OUT!
+Dec 05 13:49:54.959610 orangepi5-plus kernel: EtherCAT WARNING 0: 428 datagrams TIMED OUT!
+Dec 05 13:49:55.961539 orangepi5-plus kernel: EtherCAT WARNING 0: 435 datagrams TIMED OUT!
+Dec 05 13:49:56.963582 orangepi5-plus kernel: EtherCAT WARNING 0: 427 datagrams TIMED OUT!
+Dec 05 13:49:57.964580 orangepi5-plus kernel: EtherCAT WARNING 0: 435 datagrams TIMED OUT!
+Dec 05 13:49:58.966664 orangepi5-plus kernel: EtherCAT WARNING 0: 456 datagrams TIMED OUT!
+Dec 05 13:49:59.966589 orangepi5-plus kernel: EtherCAT WARNING 0: 454 datagrams TIMED OUT!
+Dec 05 13:50:00.966543 orangepi5-plus kernel: EtherCAT WARNING 0: 458 datagrams TIMED OUT!
+Dec 05 13:50:01.967557 orangepi5-plus kernel: EtherCAT WARNING 0: 412 datagrams TIMED OUT!
+Dec 05 13:50:02.966607 orangepi5-plus kernel: EtherCAT WARNING 0: 425 datagrams TIMED OUT!
+Dec 05 13:50:03.967637 orangepi5-plus kernel: EtherCAT WARNING 0: 417 datagrams TIMED OUT!
+Dec 05 13:50:04.967515 orangepi5-plus kernel: EtherCAT WARNING 0: 394 datagrams TIMED OUT!
+Dec 05 13:50:05.967522 orangepi5-plus kernel: EtherCAT WARNING 0: 416 datagrams TIMED OUT!
+Dec 05 13:50:06.967515 orangepi5-plus kernel: EtherCAT WARNING 0: 395 datagrams TIMED OUT!
+Dec 05 13:50:07.968523 orangepi5-plus kernel: EtherCAT WARNING 0: 396 datagrams TIMED OUT!
+Dec 05 13:50:08.969514 orangepi5-plus kernel: EtherCAT WARNING 0: 383 datagrams TIMED OUT!
+Dec 05 13:50:09.013081 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to DOWN.
+Dec 05 13:50:11.821716 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:50:11.823516 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams TIMED OUT!
+Dec 05 13:50:12.825516 orangepi5-plus kernel: EtherCAT WARNING 0: 407 datagrams TIMED OUT!
+Dec 05 13:50:13.826521 orangepi5-plus kernel: EtherCAT WARNING 0: 402 datagrams TIMED OUT!
+Dec 05 13:50:14.737047 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to DOWN.
+Dec 05 13:50:16.947210 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:50:16.950541 orangepi5-plus kernel: EtherCAT WARNING 0: 351 datagrams TIMED OUT!
+Dec 05 13:50:17.951517 orangepi5-plus kernel: EtherCAT WARNING 0: 404 datagrams TIMED OUT!
+Dec 05 13:50:18.953517 orangepi5-plus kernel: EtherCAT WARNING 0: 390 datagrams TIMED OUT!
+Dec 05 13:50:19.622568 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to DOWN.
+Dec 05 13:50:22.385445 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:50:22.387532 orangepi5-plus kernel: EtherCAT WARNING 0: 269 datagrams TIMED OUT!
+Dec 05 13:50:23.387582 orangepi5-plus kernel: EtherCAT WARNING 0: 402 datagrams TIMED OUT!
+Dec 05 13:50:24.320326 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to DOWN.
+Dec 05 13:50:48.482602 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:50:48.484541 orangepi5-plus kernel: EtherCAT WARNING 0: 371 datagrams TIMED OUT!
+Dec 05 13:50:49.485518 orangepi5-plus kernel: EtherCAT WARNING 0: 388 datagrams TIMED OUT!
+Dec 05 13:50:50.485515 orangepi5-plus kernel: EtherCAT WARNING 0: 371 datagrams TIMED OUT!
+Dec 05 13:50:51.485540 orangepi5-plus kernel: EtherCAT WARNING 0: 397 datagrams TIMED OUT!
+Dec 05 13:50:52.485519 orangepi5-plus kernel: EtherCAT WARNING 0: 412 datagrams TIMED OUT!
+Dec 05 13:50:53.486518 orangepi5-plus kernel: EtherCAT WARNING 0: 394 datagrams TIMED OUT!
+Dec 05 13:50:54.486513 orangepi5-plus kernel: EtherCAT WARNING 0: 395 datagrams TIMED OUT!
+Dec 05 13:50:55.486524 orangepi5-plus kernel: EtherCAT WARNING 0: 398 datagrams TIMED OUT!
+Dec 05 13:50:56.486540 orangepi5-plus kernel: EtherCAT WARNING 0: 388 datagrams TIMED OUT!
+Dec 05 13:50:56.880516 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to DOWN.
+Dec 05 13:51:20.009515 orangepi5-plus kernel: EtherCAT 0: Link state of ecm0 changed to UP.
+Dec 05 13:51:20.011741 orangepi5-plus kernel: EtherCAT 0: 6 slave(s) responding on main device. Re-scanning on next possibility.
+Dec 05 13:51:20.011781 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: SAFEOP + ERROR.
+Dec 05 13:51:20.011815 orangepi5-plus kernel: EtherCAT 0: Re-scanning now.
+Dec 05 13:51:20.011858 orangepi5-plus kernel: EtherCAT 0: Scanning bus.
+Dec 05 13:51:20.011892 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:20.219520 orangepi5-plus kernel: EtherCAT WARNING 0-1: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:20.425561 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:20.634512 orangepi5-plus kernel: EtherCAT WARNING 0-3: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:20.841524 orangepi5-plus kernel: EtherCAT WARNING 0-4: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:21.049532 orangepi5-plus kernel: EtherCAT WARNING 0-5: Slave has state error bit set (SAFEOP + ERROR)!
+Dec 05 13:51:21.258525 orangepi5-plus kernel: EtherCAT 0: Bus scanning completed in 1247 ms.
+Dec 05 13:51:21.258569 orangepi5-plus kernel: EtherCAT 0: Using slave 0 as DC reference clock.
+Dec 05 13:51:21.263511 orangepi5-plus kernel: EtherCAT ERROR 0-0: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.263596 orangepi5-plus kernel: EtherCAT 0-0: Acknowledged state SAFEOP.
+Dec 05 13:51:21.265514 orangepi5-plus kernel: EtherCAT ERROR 0-1: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.265593 orangepi5-plus kernel: EtherCAT 0-1: Acknowledged state SAFEOP.
+Dec 05 13:51:21.267533 orangepi5-plus kernel: EtherCAT ERROR 0-2: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.267583 orangepi5-plus kernel: EtherCAT 0-2: Acknowledged state SAFEOP.
+Dec 05 13:51:21.268802 orangepi5-plus kernel: EtherCAT ERROR 0-3: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.268924 orangepi5-plus kernel: EtherCAT 0-3: Acknowledged state SAFEOP.
+Dec 05 13:51:21.271515 orangepi5-plus kernel: EtherCAT ERROR 0-4: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.271578 orangepi5-plus kernel: EtherCAT 0-4: Acknowledged state SAFEOP.
+Dec 05 13:51:21.273517 orangepi5-plus kernel: EtherCAT ERROR 0-5: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 13:51:21.273565 orangepi5-plus kernel: EtherCAT 0-5: Acknowledged state SAFEOP.
+Dec 05 13:51:21.275515 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 13:51:32.315568 orangepi5-plus kernel: EtherCAT WARNING 0: 156 datagrams TIMED OUT!
+Dec 05 13:51:33.519546 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:51:33.519638 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams UNMATCHED!
+Dec 05 13:51:42.845551 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:51:42.845666 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:51:47.707620 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:51:47.707752 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:51:48.875557 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:51:48.875720 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:51:50.174548 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:51:50.174661 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:51:51.217683 orangepi5-plus kernel: EtherCAT WARNING 0: 4 datagrams TIMED OUT!
+Dec 05 13:51:51.217793 orangepi5-plus kernel: EtherCAT WARNING 0: 4 datagrams UNMATCHED!
+Dec 05 13:51:52.310577 orangepi5-plus kernel: EtherCAT WARNING 0: 7 datagrams TIMED OUT!
+Dec 05 13:51:52.310737 orangepi5-plus kernel: EtherCAT WARNING 0: 7 datagrams UNMATCHED!
+Dec 05 13:51:53.708536 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams TIMED OUT!
+Dec 05 13:51:53.708661 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:51:55.321574 orangepi5-plus kernel: EtherCAT WARNING 0: 8 datagrams TIMED OUT!
+Dec 05 13:51:55.321689 orangepi5-plus kernel: EtherCAT WARNING 0: 8 datagrams UNMATCHED!
+Dec 05 13:51:56.835549 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:51:56.835696 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams UNMATCHED!
+Dec 05 13:51:59.242565 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:51:59.242687 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams UNMATCHED!
+Dec 05 13:52:01.179576 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:52:01.179743 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:52:02.621537 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams TIMED OUT!
+Dec 05 13:52:02.621683 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:52:04.285586 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:52:04.285706 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:52:15.379550 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams TIMED OUT!
+Dec 05 13:52:15.379695 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:52:46.718532 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:52:46.718645 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:52:51.588202 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 13:52:51.588317 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 13:52:51.703747 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 13:52:51.703846 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 13:52:51.703884 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 13:52:51.703918 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 13:52:51.704544 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:52:51.704592 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:52:53.705541 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:52:53.705653 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:52:57.705530 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:52:57.709522 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:52:57.839520 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 13:52:57.843181 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 13:52:58.705531 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:52:58.710533 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:52:58.844189 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 3/18.
+Dec 05 13:53:01.126205 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 13:53:02.127524 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 13:53:06.542212 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 13:53:07.543528 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 13:53:08.544534 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 13:53:08.705526 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:53:08.720518 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:53:09.881215 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:53:10.221553 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 13:53:10.705006 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:53:10.722339 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:53:10.882372 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 13:53:12.070369 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:53:12.708542 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 13:53:12.724451 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:53:13.071514 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 18/18.
+Dec 05 13:53:13.708533 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:53:13.725323 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:53:14.072342 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 18/18.
+Dec 05 13:53:16.721379 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:53:16.728398 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:53:17.712698 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 13:53:17.722558 orangepi5-plus kernel: EtherCAT 0: Domain 0: 11 working counter changes - now 18/18.
+Dec 05 13:53:17.729523 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 5 times.
+Dec 05 13:53:18.714534 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 13:53:18.723533 orangepi5-plus kernel: EtherCAT 0: Domain 0: 8 working counter changes - now 18/18.
+Dec 05 13:53:18.730524 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 13:53:19.714523 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:53:19.714660 orangepi5-plus kernel: EtherCAT WARNING 0: 36 datagrams UNMATCHED!
+Dec 05 13:53:19.724514 orangepi5-plus kernel: EtherCAT 0: Domain 0: 18 working counter changes - now 18/18.
+Dec 05 13:53:19.731507 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 13 times.
+Dec 05 13:53:20.715535 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams TIMED OUT!
+Dec 05 13:53:20.715701 orangepi5-plus kernel: EtherCAT WARNING 0: 98 datagrams UNMATCHED!
+Dec 05 13:53:20.725516 orangepi5-plus kernel: EtherCAT 0: Domain 0: 48 working counter changes - now 18/18.
+Dec 05 13:53:20.732346 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 30 times.
+Dec 05 13:53:38.022415 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:53:38.724564 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:53:38.724938 orangepi5-plus kernel: EtherCAT WARNING 0: 19 datagrams UNMATCHED!
+Dec 05 13:53:38.750576 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 7 times.
+Dec 05 13:53:39.023554 orangepi5-plus kernel: EtherCAT 0: Domain 0: 15 working counter changes - now 18/18.
+Dec 05 13:53:39.726563 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 13:53:39.751512 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:53:51.089524 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:53:51.733547 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 13:53:51.763585 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 7 times.
+Dec 05 13:53:52.090518 orangepi5-plus kernel: EtherCAT 0: Domain 0: 11 working counter changes - now 18/18.
+Dec 05 13:53:52.734536 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:53:58.957552 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:53:59.741536 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:53:59.771511 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:53:59.958516 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:54:20.170529 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:54:20.757573 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:54:20.757680 orangepi5-plus kernel: EtherCAT WARNING 0: 13 datagrams UNMATCHED!
+Dec 05 13:54:20.792521 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 13:54:21.171515 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 18/18.
+Dec 05 13:54:29.434549 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:54:29.762788 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:54:29.801533 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:54:30.435519 orangepi5-plus kernel: EtherCAT 0: Domain 0: 7 working counter changes - now 18/18.
+Dec 05 13:54:30.763540 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:54:30.802355 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:54:38.434565 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:54:38.766543 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:54:38.810514 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:54:39.435522 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:54:40.630554 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:54:40.767534 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:54:40.812360 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:54:41.631517 orangepi5-plus kernel: EtherCAT 0: Domain 0: 9 working counter changes - now 18/18.
+Dec 05 13:54:41.769531 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 13:54:41.813512 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 13:54:59.947520 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:00.782534 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:55:00.832347 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:55:00.948516 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 18/18.
+Dec 05 13:55:01.783560 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 13:55:01.833537 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 13:55:01.949575 orangepi5-plus kernel: EtherCAT 0: Domain 0: 8 working counter changes - now 18/18.
+Dec 05 13:55:02.783546 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram TIMED OUT!
+Dec 05 13:55:02.783749 orangepi5-plus kernel: EtherCAT WARNING 0: 10 datagrams UNMATCHED!
+Dec 05 13:55:02.834526 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:55:02.950514 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 18/18.
+Dec 05 13:55:11.564580 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:11.786560 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:55:11.843514 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:55:12.565519 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:55:22.132394 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:22.790568 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:55:22.790693 orangepi5-plus kernel: EtherCAT WARNING 0: 38 datagrams UNMATCHED!
+Dec 05 13:55:22.854545 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 12 times.
+Dec 05 13:55:23.133527 orangepi5-plus kernel: EtherCAT 0: Domain 0: 19 working counter changes - now 18/18.
+Dec 05 13:55:29.490565 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:29.794538 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 13:55:29.861522 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 6 times.
+Dec 05 13:55:30.491507 orangepi5-plus kernel: EtherCAT 0: Domain 0: 9 working counter changes - now 18/18.
+Dec 05 13:55:30.795534 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:55:33.564563 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:33.799531 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:55:33.865517 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:55:34.565516 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:55:42.913528 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:43.808530 orangepi5-plus kernel: EtherCAT WARNING 0: 24 datagrams UNMATCHED!
+Dec 05 13:55:43.875512 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 8 times.
+Dec 05 13:55:43.914512 orangepi5-plus kernel: EtherCAT 0: Domain 0: 13 working counter changes - now 18/18.
+Dec 05 13:55:46.517540 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:46.808532 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:55:46.878618 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:55:47.518529 orangepi5-plus kernel: EtherCAT 0: Domain 0: 11 working counter changes - now 18/18.
+Dec 05 13:55:47.808615 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 13:55:47.879570 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 5 times.
+Dec 05 13:55:48.519546 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 13:55:51.144564 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:51.810534 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:55:51.883516 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:55:52.145514 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:55:53.158539 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:55:53.813286 orangepi5-plus kernel: EtherCAT WARNING 0: 24 datagrams UNMATCHED!
+Dec 05 13:55:53.885516 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 8 times.
+Dec 05 13:55:54.159542 orangepi5-plus kernel: EtherCAT 0: Domain 0: 15 working counter changes - now 18/18.
+Dec 05 13:56:03.883566 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:56:03.895517 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:56:04.817549 orangepi5-plus kernel: EtherCAT WARNING 0: 2 datagrams TIMED OUT!
+Dec 05 13:56:04.817684 orangepi5-plus kernel: EtherCAT WARNING 0: 26 datagrams UNMATCHED!
+Dec 05 13:56:04.884510 orangepi5-plus kernel: EtherCAT 0: Domain 0: 11 working counter changes - now 18/18.
+Dec 05 13:56:04.896504 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 5 times.
+Dec 05 13:56:09.684517 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:56:09.821535 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 13:56:09.901526 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:56:10.685518 orangepi5-plus kernel: EtherCAT 0: Domain 0: 11 working counter changes - now 18/18.
+Dec 05 13:56:10.822535 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 13:56:10.902512 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 13:56:13.229523 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:56:13.822561 orangepi5-plus kernel: EtherCAT WARNING 0: 15 datagrams UNMATCHED!
+Dec 05 13:56:13.905594 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 5 times.
+Dec 05 13:56:14.230604 orangepi5-plus kernel: EtherCAT 0: Domain 0: 13 working counter changes - now 18/18.
+Dec 05 13:56:14.822543 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 13:56:14.906514 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 13:56:24.844559 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 13:56:24.916522 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000cbecab02 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:56:25.828521 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:56:25.845511 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 13:57:05.749338 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 13:57:05.749508 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 13:57:05.749602 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 13:57:05.749640 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 13:57:05.749674 orangepi5-plus kernel: EtherCAT ERROR 0-4: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 13:57:05.767537 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 13:57:06.154522 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 13:59:15.461365 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 13:59:15.461545 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 13:59:15.580904 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 13:59:15.581008 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 13:59:15.581045 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 13:59:15.581077 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 13:59:15.581110 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 13:59:17.581573 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:59:17.582499 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000009ea9a716 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:59:18.581533 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 13:59:18.583189 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000009ea9a716 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 13:59:21.720539 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 13:59:21.724169 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 13:59:25.424216 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 13:59:26.425530 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 13:59:30.259223 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 13:59:32.902232 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 13:59:33.727565 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 13:59:33.903464 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:02:47.880476 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:02:47.880711 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:02:47.880810 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:02:47.880865 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:02:47.894855 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:02:49.746096 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:02:49.746208 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:02:49.866160 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:02:49.866267 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:02:49.866303 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:02:49.866336 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:02:49.866369 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:02:51.866539 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 14:02:51.867400 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000075be8e63 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 14:02:53.866533 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 14:02:53.869523 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000075be8e63 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 14:02:56.003530 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:02:56.007460 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:03:00.925442 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:03:01.926498 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:03:03.703443 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 14:03:06.075480 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:03:07.786464 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:03:08.127529 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:03:26.874630 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:03:26.874770 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:03:26.874884 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:03:26.874923 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:03:26.889548 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:03:28.259093 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:03:28.259278 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:03:28.388022 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:03:28.388166 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:03:28.388207 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:03:28.388241 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:03:28.388293 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:03:29.784415 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:03:35.224636 orangepi5-plus kernel: EtherCAT WARNING 0-1: Slave did not sync after 5000 ms.
+Dec 05 14:03:35.228011 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:03:36.648026 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:03:41.662162 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 14:03:42.663018 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:03:44.466053 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:03:44.805568 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:11:23.988538 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:11:23.988705 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:11:23.988746 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:11:23.988826 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:11:23.988861 orangepi5-plus kernel: EtherCAT ERROR 0-0: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:11:24.007539 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:11:24.625558 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:11:25.082530 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:11:25.082650 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:11:25.193789 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:11:25.193890 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:11:25.193941 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:11:25.193975 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:11:25.194536 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:11:26.344183 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:11:27.345186 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 14:11:28.346183 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 14:11:33.517228 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:11:33.855528 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:11:50.008428 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:11:50.008761 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:11:50.008893 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:11:50.009004 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:11:50.018538 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 14:11:50.034536 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:11:51.475523 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:11:51.475636 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:11:51.601219 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:11:51.601344 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:11:51.601391 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:11:51.601425 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:11:51.601459 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:11:53.601559 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:11:53.602517 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000000ad45dfc (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:11:55.601534 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:11:55.604129 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000000ad45dfc (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:11:57.738535 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:11:57.742208 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:12:01.835110 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:12:02.601571 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:12:02.611515 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000000ad45dfc (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:12:02.836106 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 6/18.
+Dec 05 14:12:07.626538 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 14:12:07.630117 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:12:08.601534 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:12:08.617526 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000000ad45dfc (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:12:08.631542 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 15/18.
+Dec 05 14:12:09.601538 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:12:09.618141 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000000ad45dfc (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:12:09.632512 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 18/18.
+Dec 05 14:12:09.761524 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:15:20.976545 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:15:20.976684 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:15:20.976722 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:15:20.976757 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:15:20.976791 orangepi5-plus kernel: EtherCAT ERROR 0-3: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:15:20.978524 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: SAFEOP + ERROR.
+Dec 05 14:15:20.980551 orangepi5-plus kernel: EtherCAT ERROR 0-0: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.980613 orangepi5-plus kernel: EtherCAT 0-0: Acknowledged state SAFEOP.
+Dec 05 14:15:20.982534 orangepi5-plus kernel: EtherCAT ERROR 0-1: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.982578 orangepi5-plus kernel: EtherCAT 0-1: Acknowledged state SAFEOP.
+Dec 05 14:15:20.985520 orangepi5-plus kernel: EtherCAT ERROR 0-2: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.985572 orangepi5-plus kernel: EtherCAT 0-2: Acknowledged state SAFEOP.
+Dec 05 14:15:20.986991 orangepi5-plus kernel: EtherCAT ERROR 0-3: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.987038 orangepi5-plus kernel: EtherCAT 0-3: Acknowledged state SAFEOP.
+Dec 05 14:15:20.989541 orangepi5-plus kernel: EtherCAT ERROR 0-4: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.989587 orangepi5-plus kernel: EtherCAT 0-4: Acknowledged state SAFEOP.
+Dec 05 14:15:20.991512 orangepi5-plus kernel: EtherCAT ERROR 0-5: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:15:20.991570 orangepi5-plus kernel: EtherCAT 0-5: Acknowledged state SAFEOP.
+Dec 05 14:15:20.993545 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:15:21.026560 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:15:22.702296 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:15:22.702408 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:15:22.814857 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:15:22.815052 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:15:22.815096 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:15:22.815132 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:15:22.815211 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:15:28.957544 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:15:28.960912 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:15:29.815535 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:15:29.823476 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000fc3d5ea7 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:15:32.855442 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:15:33.815550 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:15:33.826911 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000fc3d5ea7 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:15:33.856503 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 6/18.
+Dec 05 14:15:34.856887 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:15:40.259550 orangepi5-plus kernel: EtherCAT WARNING 0-3: Slave did not sync after 5000 ms.
+Dec 05 14:15:40.264440 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 14:15:41.264903 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 14:15:41.486921 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:15:57.514523 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:15:57.514644 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:15:57.514683 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:15:57.514716 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:15:57.521524 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 14:15:57.537548 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:15:59.060523 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:15:59.060662 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:15:59.186222 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:15:59.186349 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:15:59.186423 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:15:59.186460 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:15:59.186563 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:16:00.324084 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:16:01.325516 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:16:06.212537 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 14:16:06.216063 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:16:07.445092 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 14:16:12.436103 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:16:15.255070 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:16:15.594539 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:17:49.289991 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:17:49.290225 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:17:49.290269 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:17:49.290334 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:17:49.306543 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:17:51.825525 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:17:51.825642 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:17:51.942771 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:17:51.942900 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:17:51.942937 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:17:51.942970 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:17:51.943569 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:17:53.093247 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:17:54.094219 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 14:17:55.095220 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 14:17:55.656602 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:17:56.095817 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:19:03.190213 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:19:03.190348 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:19:03.190388 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:19:03.190423 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:19:03.198525 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 14:19:03.215530 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:19:06.050415 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:19:06.050585 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:19:06.165414 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:19:06.165605 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:19:06.172419 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:19:06.172594 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:19:06.172675 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:19:07.746659 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:19:08.172532 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:19:08.173648 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000093c3aff7 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:19:08.747667 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 9/18.
+Dec 05 14:19:09.172535 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:19:09.174637 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000093c3aff7 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:19:09.748643 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 12/18.
+Dec 05 14:19:14.496683 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:19:15.277540 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:19:15.498556 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:20:42.214750 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:20:42.214878 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:20:42.214954 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:20:42.215004 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:20:42.215059 orangepi5-plus kernel: EtherCAT ERROR 0-2: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:20:42.232537 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:20:42.551525 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:20:44.942962 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:20:44.943123 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:20:45.060991 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:20:45.061137 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:20:45.061176 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:20:45.061251 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:20:45.061288 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:20:47.062268 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:20:47.062439 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:20:48.062539 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 14:20:48.063508 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 6 times.
+Dec 05 14:20:49.062534 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:20:49.064063 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:20:51.196544 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:20:51.201060 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:20:52.852577 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:20:53.062528 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:20:53.068069 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:20:53.853077 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:20:55.709264 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:20:58.554266 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:20:59.062528 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:20:59.074514 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:20:59.555526 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 6/18.
+Dec 05 14:21:01.147576 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 14:21:01.151082 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:21:02.152514 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 14:21:03.062567 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:21:03.078091 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000001071d3f4 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:21:03.133527 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:21:03.153015 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 18/18.
+Dec 05 14:21:47.072256 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:21:47.072430 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:21:47.072473 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:21:47.072606 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:21:47.072644 orangepi5-plus kernel: EtherCAT ERROR 0-2: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:21:47.076516 orangepi5-plus kernel: EtherCAT WARNING 0-0: Changed to SAFEOP + ERROR in the meantime.
+Dec 05 14:21:47.079527 orangepi5-plus kernel: EtherCAT ERROR 0-1: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:21:47.079569 orangepi5-plus kernel: EtherCAT 0-1: Acknowledged state SAFEOP.
+Dec 05 14:21:47.082567 orangepi5-plus kernel: EtherCAT ERROR 0-2: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:21:47.082612 orangepi5-plus kernel: EtherCAT 0-2: Acknowledged state SAFEOP.
+Dec 05 14:21:47.084534 orangepi5-plus kernel: EtherCAT ERROR 0-3: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:21:47.084580 orangepi5-plus kernel: EtherCAT 0-3: Acknowledged state SAFEOP.
+Dec 05 14:21:47.087521 orangepi5-plus kernel: EtherCAT ERROR 0-4: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:21:47.087605 orangepi5-plus kernel: EtherCAT 0-4: Acknowledged state SAFEOP.
+Dec 05 14:21:47.088716 orangepi5-plus kernel: EtherCAT ERROR 0-5: AL status message 0x001B: "Sync manager watchdog".
+Dec 05 14:21:47.088763 orangepi5-plus kernel: EtherCAT 0-5: Acknowledged state SAFEOP.
+Dec 05 14:21:47.091518 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:21:47.646516 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:22:27.832855 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:22:27.833006 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:22:27.948759 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:22:27.948961 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:22:27.949022 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:22:27.949057 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:22:27.949135 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:22:29.949536 orangepi5-plus kernel: EtherCAT WARNING 0: 27 datagrams UNMATCHED!
+Dec 05 14:22:29.955054 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000017b8405 (domain0-0-main) was SKIPPED 9 times.
+Dec 05 14:22:30.949537 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 14:22:30.956049 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000017b8405 (domain0-0-main) was SKIPPED 6 times.
+Dec 05 14:22:32.599151 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:22:32.949540 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:22:32.958529 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000017b8405 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:22:33.600078 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:22:34.601071 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 9/18.
+Dec 05 14:22:34.949555 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:22:34.960055 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000017b8405 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:22:35.602570 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 14:22:35.949537 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:22:35.961172 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000017b8405 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:22:36.603514 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 14:22:37.472537 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:22:37.604029 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 14:23:01.068099 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:23:01.068231 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:23:01.068269 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:23:01.068410 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:23:01.081522 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 14:23:01.097524 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:23:03.928550 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:23:03.928661 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:23:04.044111 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:23:04.044230 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:23:04.044266 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:23:04.044301 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:23:04.044334 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:23:05.222052 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:23:06.045568 orangepi5-plus kernel: EtherCAT WARNING 0: 51 datagrams UNMATCHED!
+Dec 05 14:23:06.046511 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000f2d626ed (domain0-0-main) was SKIPPED 17 times.
+Dec 05 14:23:06.223060 orangepi5-plus kernel: EtherCAT 0: Domain 0: 20 working counter changes - now 9/18.
+Dec 05 14:23:07.045569 orangepi5-plus kernel: EtherCAT WARNING 0: 27 datagrams UNMATCHED!
+Dec 05 14:23:07.047035 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000f2d626ed (domain0-0-main) was SKIPPED 9 times.
+Dec 05 14:23:07.225707 orangepi5-plus kernel: EtherCAT 0: Domain 0: 14 working counter changes - now 15/18.
+Dec 05 14:23:07.786618 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:23:08.046533 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:23:08.048172 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000f2d626ed (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:23:08.227201 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 18/18.
+Dec 05 14:23:27.144808 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:23:27.145005 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:23:27.145070 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:23:27.145174 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:23:27.145219 orangepi5-plus kernel: EtherCAT ERROR 0-3: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:23:27.163525 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:23:27.821524 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:23:30.000524 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:23:30.000686 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:23:30.134093 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:23:30.134195 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:23:30.134233 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:23:30.134267 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:23:30.134316 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:23:32.135074 orangepi5-plus kernel: EtherCAT WARNING 0: 36 datagrams UNMATCHED!
+Dec 05 14:23:32.135278 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 12 times.
+Dec 05 14:23:33.135538 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 14:23:33.136045 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 6 times.
+Dec 05 14:23:34.135629 orangepi5-plus kernel: EtherCAT WARNING 0: 21 datagrams UNMATCHED!
+Dec 05 14:23:34.137068 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 7 times.
+Dec 05 14:23:36.273535 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:23:36.277074 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:23:37.278548 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 3/18.
+Dec 05 14:23:38.135561 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:23:38.141177 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:23:39.325238 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:23:40.135534 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:23:40.143585 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:23:40.326124 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:23:41.135531 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:23:41.144078 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:23:41.327535 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 3/18.
+Dec 05 14:23:42.135539 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:23:42.145387 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:23:42.328574 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 6/18.
+Dec 05 14:23:43.135563 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:23:43.146524 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:23:43.329067 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 6/18.
+Dec 05 14:23:44.135566 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:23:44.147062 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:23:45.325474 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:23:46.135546 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:23:46.149114 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:23:46.326129 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 6/18.
+Dec 05 14:23:47.080534 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 14:23:47.135524 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:23:47.150368 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 3 times.
+Dec 05 14:23:47.327066 orangepi5-plus kernel: EtherCAT 0: Domain 0: 19 working counter changes - now 9/18.
+Dec 05 14:23:48.135542 orangepi5-plus kernel: EtherCAT WARNING 0: 30 datagrams UNMATCHED!
+Dec 05 14:23:48.151090 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000e078158a (domain0-0-main) was SKIPPED 8 times.
+Dec 05 14:23:48.328066 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 15/18.
+Dec 05 14:23:49.329121 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:23:49.370574 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:29:10.835610 orangepi5-plus kernel: EtherCAT ERROR 0-0: SDO upload 0x6080:00 aborted.
+Dec 05 14:29:10.835818 orangepi5-plus kernel: EtherCAT ERROR 0-0: SDO abort message 0x06020000: "This object does not exist in the object directory".
+Dec 05 14:29:10.835925 orangepi5-plus kernel: EtherCAT ERROR 0-0: Failed to process SDO request.
+Dec 05 14:29:10.852590 orangepi5-plus kernel: EtherCAT ERROR 0-3: SDO upload 0x6080:00 aborted.
+Dec 05 14:29:10.852850 orangepi5-plus kernel: EtherCAT ERROR 0-3: SDO abort message 0x06020000: "This object does not exist in the object directory".
+Dec 05 14:29:10.852920 orangepi5-plus kernel: EtherCAT ERROR 0-3: Failed to process SDO request.
+Dec 05 14:29:10.964603 orangepi5-plus kernel: EtherCAT ERROR 0-0: SDO upload 0x6086:00 aborted.
+Dec 05 14:29:10.964770 orangepi5-plus kernel: EtherCAT ERROR 0-0: SDO abort message 0x06020000: "This object does not exist in the object directory".
+Dec 05 14:29:10.964812 orangepi5-plus kernel: EtherCAT ERROR 0-0: Failed to process SDO request.
+Dec 05 14:29:10.978560 orangepi5-plus kernel: EtherCAT ERROR 0-3: SDO upload 0x6086:00 aborted.
+Dec 05 14:29:10.978739 orangepi5-plus kernel: EtherCAT ERROR 0-3: SDO abort message 0x06020000: "This object does not exist in the object directory".
+Dec 05 14:29:10.978781 orangepi5-plus kernel: EtherCAT ERROR 0-3: Failed to process SDO request.
+Dec 05 14:30:18.531462 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:30:18.531875 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:30:18.531918 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:30:18.532099 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:30:18.532140 orangepi5-plus kernel: EtherCAT ERROR 0-2: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:30:18.551520 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:30:19.523540 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:30:21.376691 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:30:21.376873 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:30:21.500762 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:30:21.500867 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:30:21.500903 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:30:21.500936 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:30:22.645262 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:30:23.646276 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 14:30:24.647257 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 14:30:25.209551 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:30:25.648202 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:31:57.546209 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:31:57.546371 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:31:57.546411 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:31:57.546446 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:31:57.546516 orangepi5-plus kernel: EtherCAT ERROR 0-4: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:31:57.565520 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:31:57.699517 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:32:02.509284 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:32:02.509462 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:32:02.631935 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:32:02.632044 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:32:02.632104 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:32:02.632139 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:32:02.632203 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:32:04.633141 orangepi5-plus kernel: EtherCAT WARNING 0: 21 datagrams UNMATCHED!
+Dec 05 14:32:04.633255 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 7 times.
+Dec 05 14:32:05.633548 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:32:05.634226 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:32:08.633537 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:08.637248 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:08.770545 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:32:08.774153 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:32:09.633538 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:32:09.638168 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:32:09.775862 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 3/18.
+Dec 05 14:32:10.633558 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:10.639188 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:10.776170 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 3/18.
+Dec 05 14:32:11.633539 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 14:32:11.640522 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 3 times.
+Dec 05 14:32:11.777187 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 3/18.
+Dec 05 14:32:12.633533 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:12.641156 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:12.778170 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 3/18.
+Dec 05 14:32:13.633540 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:13.642189 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:13.779621 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 6/18.
+Dec 05 14:32:14.633536 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:14.643158 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:14.780163 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 6/18.
+Dec 05 14:32:15.633537 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:15.644190 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:15.781448 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 6/18.
+Dec 05 14:32:16.633536 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:16.645158 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:16.782322 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 6/18.
+Dec 05 14:32:17.633550 orangepi5-plus kernel: EtherCAT WARNING 0: 93 datagrams UNMATCHED!
+Dec 05 14:32:17.646139 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 31 times.
+Dec 05 14:32:17.783153 orangepi5-plus kernel: EtherCAT 0: Domain 0: 10 working counter changes - now 6/18.
+Dec 05 14:32:18.607548 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 14:32:18.784141 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:32:19.849779 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:32:20.633536 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:32:20.649527 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:32:20.851533 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 9/18.
+Dec 05 14:32:21.633535 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:32:21.650138 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000004a71c531 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:32:21.853132 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 12/18.
+Dec 05 14:32:22.756568 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:32:22.853470 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 14:34:24.025867 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:34:24.026000 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:34:24.026038 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:34:24.026091 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:34:24.026127 orangepi5-plus kernel: EtherCAT ERROR 0-5: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:34:24.046544 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:34:24.941552 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:34:28.420030 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:34:28.420144 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:34:28.539959 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:34:28.540063 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:34:28.540101 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:34:28.540134 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:34:28.540166 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:34:30.541079 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 9 times.
+Dec 05 14:34:30.542514 orangepi5-plus kernel: EtherCAT WARNING 0: 27 datagrams UNMATCHED!
+Dec 05 14:34:31.542092 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:31.542294 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:32.542533 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:32.543508 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:33.542533 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:34:33.544080 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:34:34.542535 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:34:34.545083 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:34:34.679520 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:34:34.683077 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:34:35.542613 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:34:35.546193 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:34:35.684079 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 6/18.
+Dec 05 14:34:38.039382 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:34:38.542531 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:38.549078 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:39.040530 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 6/18.
+Dec 05 14:34:39.542527 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:34:39.550100 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:34:40.041128 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 14:34:41.515385 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:34:41.542517 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:34:41.552116 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:34:42.516172 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 12/18.
+Dec 05 14:34:42.542516 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:42.553511 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:43.517541 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 12/18.
+Dec 05 14:34:43.542515 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:43.554079 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:44.518071 orangepi5-plus kernel: EtherCAT 0: Domain 0: 28 working counter changes - now 12/18.
+Dec 05 14:34:44.542518 orangepi5-plus kernel: EtherCAT WARNING 0: 87 datagrams UNMATCHED!
+Dec 05 14:34:44.555525 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 29 times.
+Dec 05 14:34:45.519098 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:34:46.520072 orangepi5-plus kernel: EtherCAT 0: Domain 0: 5 working counter changes - now 18/18.
+Dec 05 14:34:46.542532 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 14:34:46.557365 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:34:46.769531 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:35:00.902110 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:35:00.902673 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:35:00.902889 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:35:00.902925 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:35:00.903124 orangepi5-plus kernel: EtherCAT ERROR 0-5: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 14:35:00.922535 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:35:00.993532 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 14:35:03.827328 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:35:03.827507 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:35:03.953829 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:35:03.953987 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:35:03.954080 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:35:03.954118 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:35:03.954192 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:35:05.954562 orangepi5-plus kernel: EtherCAT WARNING 0: 129 datagrams UNMATCHED!
+Dec 05 14:35:05.955474 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 43 times.
+Dec 05 14:35:06.954531 orangepi5-plus kernel: EtherCAT WARNING 0: 45 datagrams UNMATCHED!
+Dec 05 14:35:06.956146 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 15 times.
+Dec 05 14:35:07.954533 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:07.957101 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:10.096534 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 14:35:10.101117 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:35:10.954602 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:10.960089 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:11.102105 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 3/18.
+Dec 05 14:35:12.805156 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:35:12.954559 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:12.962087 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:13.806517 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:35:14.959726 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:35:14.964615 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:15.954535 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 14:35:15.961130 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 6/18.
+Dec 05 14:35:15.965099 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 14:35:17.664468 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 14:35:17.954560 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:17.967232 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:18.665137 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:35:19.666140 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 6/18.
+Dec 05 14:35:19.954550 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:19.969090 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:20.667135 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 9/18.
+Dec 05 14:35:20.954538 orangepi5-plus kernel: EtherCAT WARNING 0: 33 datagrams UNMATCHED!
+Dec 05 14:35:20.970510 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 11 times.
+Dec 05 14:35:21.668537 orangepi5-plus kernel: EtherCAT 0: Domain 0: 19 working counter changes - now 12/18.
+Dec 05 14:35:21.954526 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 14:35:21.971503 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 14:35:23.369172 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 14:35:23.954540 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 14:35:23.973532 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000b7ea5bd8 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 14:35:24.370105 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 15/18.
+Dec 05 14:35:24.976540 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 14:35:25.371347 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 14:35:39.820807 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 14:35:39.820930 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:35:39.820968 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 14:35:39.821105 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 14:35:39.837537 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 14:35:42.466764 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 14:35:42.466926 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 14:35:42.582789 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 14:35:42.582988 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 14:35:42.583031 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 14:35:42.583094 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 14:35:42.583145 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 14:35:44.358080 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 14:35:49.797539 orangepi5-plus kernel: EtherCAT WARNING 0-1: Slave did not sync after 5000 ms.
+Dec 05 14:35:49.801108 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 14:35:50.802167 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 12/18.
+Dec 05 14:35:51.803080 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 18/18.
+Dec 05 14:35:51.909533 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:00:02.437147 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:00:02.437303 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:00:02.437370 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:00:02.437555 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:00:02.440530 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 15:00:02.455627 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:00:05.830451 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:00:05.830596 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:00:05.946543 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:00:05.946702 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:00:05.947061 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:00:05.947158 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:00:05.947520 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 15:00:07.087396 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:00:07.948409 orangepi5-plus kernel: EtherCAT WARNING 0: 48 datagrams UNMATCHED!
+Dec 05 15:00:07.948596 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 16 times.
+Dec 05 15:00:08.088558 orangepi5-plus kernel: EtherCAT 0: Domain 0: 22 working counter changes - now 3/18.
+Dec 05 15:00:08.948549 orangepi5-plus kernel: EtherCAT WARNING 0: 120 datagrams UNMATCHED!
+Dec 05 15:00:08.949878 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 40 times.
+Dec 05 15:00:09.089522 orangepi5-plus kernel: EtherCAT 0: Domain 0: 30 working counter changes - now 3/18.
+Dec 05 15:00:09.948544 orangepi5-plus kernel: EtherCAT WARNING 0: 315 datagrams UNMATCHED!
+Dec 05 15:00:09.951392 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 105 times.
+Dec 05 15:00:10.090393 orangepi5-plus kernel: EtherCAT 0: Domain 0: 58 working counter changes - now 3/18.
+Dec 05 15:00:11.761242 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:00:11.948603 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:11.953506 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:12.530562 orangepi5-plus kernel: EtherCAT WARNING 0-1: Slave did not sync after 5000 ms.
+Dec 05 15:00:12.762513 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 6/18.
+Dec 05 15:00:13.942803 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:00:13.948524 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:13.955470 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:14.944590 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 15:00:18.334115 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:00:18.948604 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 15:00:18.960507 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 3 times.
+Dec 05 15:00:19.335510 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 12/18.
+Dec 05 15:00:20.336523 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 15:00:20.948533 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:20.962754 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:21.337519 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 15/18.
+Dec 05 15:00:22.338407 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 15:00:22.381531 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:00:37.226863 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:00:37.226983 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:00:37.227021 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:00:37.227057 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:00:37.233537 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 15:00:37.249520 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:00:38.238627 orangepi5-plus kernel: EtherCAT ERROR 0-1: Timeout after 1001 ms while waiting for SDO 0x6041:0 upload response.
+Dec 05 15:00:38.238786 orangepi5-plus kernel: EtherCAT ERROR 0-1: Failed to process SDO request.
+Dec 05 15:00:42.063546 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:00:42.063716 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:00:42.186518 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:00:42.186624 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:00:42.187259 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:00:42.187323 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:00:42.187359 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 15:00:44.188639 orangepi5-plus kernel: EtherCAT WARNING 0: 96 datagrams UNMATCHED!
+Dec 05 15:00:44.188781 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 32 times.
+Dec 05 15:00:45.188599 orangepi5-plus kernel: EtherCAT WARNING 0: 45 datagrams UNMATCHED!
+Dec 05 15:00:45.189609 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 15 times.
+Dec 05 15:00:46.188554 orangepi5-plus kernel: EtherCAT WARNING 0: 132 datagrams UNMATCHED!
+Dec 05 15:00:46.190617 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 44 times.
+Dec 05 15:00:48.188540 orangepi5-plus kernel: EtherCAT WARNING 0: 9 datagrams UNMATCHED!
+Dec 05 15:00:48.192601 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 3 times.
+Dec 05 15:00:48.326548 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 15:00:48.330616 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:00:49.663434 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:00:50.188543 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:50.194589 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:50.663599 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:00:51.664594 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 9/18.
+Dec 05 15:00:52.188588 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:00:52.196635 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:00:52.665987 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 9/18.
+Dec 05 15:00:53.188531 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:00:53.198114 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:00:53.666606 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 12/18.
+Dec 05 15:00:54.188538 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:00:54.199527 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:00:54.667602 orangepi5-plus kernel: EtherCAT 0: Domain 0: 4 working counter changes - now 12/18.
+Dec 05 15:00:55.920607 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:00:56.188535 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:56.200591 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:56.921625 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 15:00:57.188531 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 15:00:57.202331 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 5 times.
+Dec 05 15:00:57.923462 orangepi5-plus kernel: EtherCAT 0: Domain 0: 22 working counter changes - now 12/18.
+Dec 05 15:00:58.188589 orangepi5-plus kernel: EtherCAT WARNING 0: 54 datagrams UNMATCHED!
+Dec 05 15:00:58.202598 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 17 times.
+Dec 05 15:00:58.570617 orangepi5-plus kernel: EtherCAT WARNING 0-4: Slave did not sync after 5000 ms.
+Dec 05 15:00:58.923624 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 15/18.
+Dec 05 15:00:59.188526 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:00:59.203606 orangepi5-plus kernel: EtherCAT WARNING: Datagram 000000002a15ef7c (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:00:59.358524 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:00:59.925342 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 15:01:18.197989 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:01:18.198096 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:01:18.198191 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:01:18.198341 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:01:18.198380 orangepi5-plus kernel: EtherCAT ERROR 0-3: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 15:01:18.218703 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:01:18.645575 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 15:01:20.255892 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:01:20.256021 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:01:20.376776 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:01:20.376883 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:01:20.376922 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:01:20.376973 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:01:20.377008 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 15:01:21.785103 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:01:27.226561 orangepi5-plus kernel: EtherCAT WARNING 0-1: Slave did not sync after 5000 ms.
+Dec 05 15:01:27.230075 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 15:01:28.632109 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 9/18.
+Dec 05 15:01:29.633091 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 12/18.
+Dec 05 15:01:33.670092 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 15/18.
+Dec 05 15:01:36.399068 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 15:01:36.739534 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:05:22.394141 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:05:22.394267 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:05:22.394306 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:05:22.394466 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:05:22.394588 orangepi5-plus kernel: EtherCAT ERROR 0-5: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 15:05:22.415541 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:05:23.055552 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 15:05:26.356137 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:05:26.356307 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:05:26.480074 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:05:26.480196 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:05:26.480266 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:05:26.480305 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:05:28.415070 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:05:28.480772 orangepi5-plus kernel: EtherCAT WARNING 0: 81 datagrams UNMATCHED!
+Dec 05 15:05:28.480921 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000c19a3b53 (domain0-0-main) was SKIPPED 27 times.
+Dec 05 15:05:29.416106 orangepi5-plus kernel: EtherCAT 0: Domain 0: 48 working counter changes - now 9/18.
+Dec 05 15:05:29.481526 orangepi5-plus kernel: EtherCAT WARNING 0: 186 datagrams UNMATCHED!
+Dec 05 15:05:29.482119 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000c19a3b53 (domain0-0-main) was SKIPPED 62 times.
+Dec 05 15:05:30.417112 orangepi5-plus kernel: EtherCAT 0: Domain 0: 14 working counter changes - now 15/18.
+Dec 05 15:05:30.481555 orangepi5-plus kernel: EtherCAT WARNING 0: 45 datagrams UNMATCHED!
+Dec 05 15:05:30.483052 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000c19a3b53 (domain0-0-main) was SKIPPED 15 times.
+Dec 05 15:05:30.980610 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:05:31.418168 orangepi5-plus kernel: EtherCAT 0: Domain 0: 3 working counter changes - now 18/18.
+Dec 05 15:05:31.482544 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:05:31.484106 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000c19a3b53 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:05:46.162738 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:05:46.162914 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:05:46.163056 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:05:46.163100 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:05:46.177581 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 15:05:46.196555 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:05:49.835524 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:05:49.835639 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:05:49.984532 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:05:49.984688 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:05:49.984728 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:05:49.984806 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:05:49.984842 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 15:05:51.985537 orangepi5-plus kernel: EtherCAT WARNING 0: 318 datagrams UNMATCHED!
+Dec 05 15:05:51.986260 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 106 times.
+Dec 05 15:05:52.985538 orangepi5-plus kernel: EtherCAT WARNING 0: 123 datagrams UNMATCHED!
+Dec 05 15:05:52.987402 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 41 times.
+Dec 05 15:05:53.985538 orangepi5-plus kernel: EtherCAT WARNING 0: 81 datagrams UNMATCHED!
+Dec 05 15:05:53.988520 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 33 times.
+Dec 05 15:05:54.985574 orangepi5-plus kernel: EtherCAT WARNING 0: 18 datagrams UNMATCHED!
+Dec 05 15:05:55.985537 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:05:55.990371 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:05:56.168598 orangepi5-plus kernel: EtherCAT WARNING 0-0: Slave did not sync after 5000 ms.
+Dec 05 15:05:56.173408 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:05:57.174521 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 3/18.
+Dec 05 15:05:57.985590 orangepi5-plus kernel: EtherCAT WARNING 0: 15 datagrams UNMATCHED!
+Dec 05 15:05:57.992415 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 5 times.
+Dec 05 15:05:58.175410 orangepi5-plus kernel: EtherCAT 0: Domain 0: 8 working counter changes - now 3/18.
+Dec 05 15:05:59.474441 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 6/18.
+Dec 05 15:05:59.985594 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:05:59.994379 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:06:00.475516 orangepi5-plus kernel: EtherCAT 0: Domain 0: 8 working counter changes - now 6/18.
+Dec 05 15:06:00.985531 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:06:00.995503 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:06:01.476415 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 12/18.
+Dec 05 15:06:01.985541 orangepi5-plus kernel: EtherCAT WARNING 0: 12 datagrams UNMATCHED!
+Dec 05 15:06:01.996468 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 4 times.
+Dec 05 15:06:02.477407 orangepi5-plus kernel: EtherCAT 0: Domain 0: 8 working counter changes - now 12/18.
+Dec 05 15:06:02.985537 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:06:02.997401 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:06:03.478412 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 12/18.
+Dec 05 15:06:04.479416 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 12/18.
+Dec 05 15:06:04.985537 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:06:04.999403 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:06:06.122556 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:06:06.385562 orangepi5-plus kernel: EtherCAT WARNING 0-4: Slave did not sync after 5000 ms.
+Dec 05 15:06:06.985419 orangepi5-plus kernel: EtherCAT WARNING 0: 102 datagrams UNMATCHED!
+Dec 05 15:06:07.001502 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000a4f4a1f4 (domain0-0-main) was SKIPPED 34 times.
+Dec 05 15:06:07.123392 orangepi5-plus kernel: EtherCAT 0: Domain 0: 32 working counter changes - now 15/18.
+Dec 05 15:06:08.254391 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 18/18.
+Dec 05 15:06:08.591548 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:06:23.082186 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:06:23.082370 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:06:23.082462 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:06:23.082568 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:06:23.082607 orangepi5-plus kernel: EtherCAT ERROR 0-4: Failed to receive AL state datagram: Datagram initialized.
+Dec 05 15:06:23.104636 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.
+Dec 05 15:06:23.147543 orangepi5-plus kernel: EtherCAT WARNING: Datagram 0000000011b59244 (master-fsm) was SKIPPED 1 time.
+Dec 05 15:06:28.565523 orangepi5-plus kernel: EtherCAT: Requesting master 0...
+Dec 05 15:06:28.565730 orangepi5-plus kernel: EtherCAT: Successfully requested master 0.
+Dec 05 15:06:28.685931 orangepi5-plus kernel: EtherCAT 0: Domain0: Logical address 0x00000000, 264 byte, expected working counter 18.
+Dec 05 15:06:28.686033 orangepi5-plus kernel: EtherCAT 0:   Datagram domain0-0-main: Logical offset 0x00000000, 264 byte, type LRW.
+Dec 05 15:06:28.686071 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:06:28.686105 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-OP thread.
+Dec 05 15:06:28.686139 orangepi5-plus kernel: EtherCAT WARNING 0: 1 datagram UNMATCHED!
+Dec 05 15:06:30.118085 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 3/18.
+Dec 05 15:06:30.686572 orangepi5-plus kernel: EtherCAT WARNING 0: 78 datagrams UNMATCHED!
+Dec 05 15:06:30.687535 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000373c605a (domain0-0-main) was SKIPPED 26 times.
+Dec 05 15:06:31.119526 orangepi5-plus kernel: EtherCAT 0: Domain 0: 19 working counter changes - now 6/18.
+Dec 05 15:06:32.746852 orangepi5-plus kernel: EtherCAT 0: Domain 0: Working counter changed to 0/18.
+Dec 05 15:06:33.686593 orangepi5-plus kernel: EtherCAT WARNING 0: 15 datagrams UNMATCHED!
+Dec 05 15:06:33.690178 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000373c605a (domain0-0-main) was SKIPPED 5 times.
+Dec 05 15:06:33.748056 orangepi5-plus kernel: EtherCAT 0: Domain 0: 7 working counter changes - now 6/18.
+Dec 05 15:06:34.686552 orangepi5-plus kernel: EtherCAT WARNING 0: 3 datagrams UNMATCHED!
+Dec 05 15:06:34.691030 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000373c605a (domain0-0-main) was SKIPPED 1 time.
+Dec 05 15:06:34.749028 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 6/18.
+Dec 05 15:06:35.686536 orangepi5-plus kernel: EtherCAT WARNING 0: 15 datagrams UNMATCHED!
+Dec 05 15:06:35.692035 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000373c605a (domain0-0-main) was SKIPPED 5 times.
+Dec 05 15:06:35.750066 orangepi5-plus kernel: EtherCAT 0: Domain 0: 10 working counter changes - now 6/18.
+Dec 05 15:06:36.221576 orangepi5-plus kernel: EtherCAT WARNING 0-2: Slave did not sync after 5000 ms.
+Dec 05 15:06:36.751085 orangepi5-plus kernel: EtherCAT 0: Domain 0: 2 working counter changes - now 12/18.
+Dec 05 15:06:37.686533 orangepi5-plus kernel: EtherCAT WARNING 0: 6 datagrams UNMATCHED!
+Dec 05 15:06:37.694035 orangepi5-plus kernel: EtherCAT WARNING: Datagram 00000000373c605a (domain0-0-main) was SKIPPED 2 times.
+Dec 05 15:06:37.752024 orangepi5-plus kernel: EtherCAT 0: Domain 0: 6 working counter changes - now 18/18.
+Dec 05 15:06:37.904531 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: OP.
+Dec 05 15:15:51.184337 orangepi5-plus kernel: EtherCAT 0: Releasing master...
+Dec 05 15:15:51.184475 orangepi5-plus kernel: EtherCAT 0: Master thread exited.
+Dec 05 15:15:51.184567 orangepi5-plus kernel: EtherCAT 0: Starting EtherCAT-IDLE thread.
+Dec 05 15:15:51.184608 orangepi5-plus kernel: EtherCAT 0: Released.
+Dec 05 15:15:51.191881 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP, OP.
+Dec 05 15:15:51.208535 orangepi5-plus kernel: EtherCAT 0: Slave states on main device: PREOP.

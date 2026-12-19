@@ -186,7 +186,7 @@ def test_outputs_write_data_and_log_entry(spec, tmp_path):
     entry = open(paths['entry']).read()
     assert entry.startswith('# ') and 'passive ROM sweep' in entry
     assert 'config hash `' in entry and '| left_knee |' in entry and os.path.basename(paths['data']) in entry
-    assert 'Calibration | none' in entry
+    assert '| Calibration | ' in entry          # no file given: the newest version in calibration/legs, or none
 
 
 def test_ros_command_message_with_rclpy_array_data():
