@@ -76,10 +76,16 @@ def plan(model, table, side, drive_caps, knee_fold_deg=KNEE_FOLD_DEG, margin_nm=
     0x6072 cap). The hips are planned with the knee folded to knee_fold_deg."""
     out = {}
     kk = model.names.index('%s_knee' % side)
+    other_leg = table.table.get('cad_other_leg_contact_deg') or {}
     for j in ORDER:
         name = '%s_%s' % (side, j)
         k = model.names.index(name)
         ends = {}
+        if not table.has_stop_reference(name):
+            why = 'no reference stop (the CAD has no %s stop within +/-180 deg): not searched' % j
+            out[name] = {end: {'stop': None, 'cap': 0.0, 'gravity': 0.0, 'feasible': False, 'why': why, 'note': ''}
+                         for end in ('lower', 'upper')}
+            continue
         for end in ('lower', 'upper'):
             stop = table.stop_reference(name, end)
             worst = 0.0
@@ -92,7 +98,10 @@ def plan(model, table, side, drive_caps, knee_fold_deg=KNEE_FOLD_DEG, margin_nm=
             limit = 0.9 * float(drive_caps[name])
             cap = min(worst + margin_nm, limit)
             ok = worst + margin_nm <= limit
-            ends[end] = {'stop': stop, 'cap': cap, 'gravity': worst, 'feasible': ok,
+            hit = (other_leg.get(name) or [None, None])[0 if end == 'lower' else 1]
+            note = ('with the other leg on the rig (standing at zero) its foot is hit at %+.1f deg, before this stop '
+                    '(%+.1f): the span check then rejects the zero' % (hit, stop / DEG)) if hit is not None else ''
+            ends[end] = {'stop': stop, 'cap': cap, 'gravity': worst, 'feasible': ok, 'note': note,
                          'why': '' if ok else 'needs %.1f Nm (gravity %.1f + margin %.1f), the drive cap allows %.1f'
                          % (worst + margin_nm, worst, margin_nm, limit)}
         out[name] = ends
@@ -123,9 +132,9 @@ def reference_calibration(table, side, start, previous=None, searched=None):
     searched = searched or ['%s_%s' % (side, j) for j in ORDER]
     soft = {}
     for m, q in start.items():
-        if m in searched:
-            span = table.stop_reference(m, 'upper') - table.stop_reference(m, 'lower')
-            w = span + WINDOW_EXTRA
+        travel = table.travel(m) if m in searched else None
+        if travel is not None:
+            w = (travel[1] - travel[0]) + WINDOW_EXTRA
         else:
             w = HELD_WINDOW
         soft[m] = [float(q - w), float(q + w)]
@@ -392,10 +401,13 @@ class Searcher:
         return {'lower': (lower, lhits), 'upper': (upper, uhits)}
 
 
-def search_leg(searcher, side, plan_, start, table, confirm=None, joints=ORDER, log=print):
-    """The whole leg in ORDER. After the knee, it is folded to KNEE_FOLD_DEG (absolute, from its fresh two-stop zero)
-    and held there for the hips; at the end every joint returns to where it hung. Returns {joint: two_stop_zero}."""
+def search_leg(searcher, side, plan_, start, table, confirm=None, joints=None, log=print):
+    """The whole leg in ORDER (default: every joint with a reference stop; hip yaw has none). After the knee, it is
+    folded to KNEE_FOLD_DEG (absolute, from its fresh two-stop zero) and held there for the hips; at the end every
+    joint returns to where it hung. Returns {joint: two_stop_zero}."""
     from .leg_zero_refine import two_stop_zero
+    if joints is None:
+        joints = [j for j in ORDER if table.has_stop_reference('%s_%s' % (side, j))]
     if any(j in joints for j in ('hip_roll', 'hip_pitch')) and 'knee' not in joints:
         raise SearchAborted('the hip pitch / roll stops are planned with the knee folded to %.0f deg, which needs the '
                             'knee searched first: include the knee' % KNEE_FOLD_DEG)

@@ -244,8 +244,8 @@ every motor is zeroed from the zero pose, held twice (re-placed in between, must
 them too without the crank-stop angles. `stops` is the cross-check where a stop is reachable (knee, ankle cranks).
  (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and `zero_from_hits`.)
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
-  0.25 deg); the zero puts the contact at `stop_reference_deg` (the design ranges until the CAD contact angles are
-  read). Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
+  0.25 deg); the zero puts the contact at `stop_reference_deg`, the CAD stops (open items: CAD range of motion).
+  Hip yaw has no reference stop: `stops` skips it, and it is zeroed with `pose`. Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
   angle, `mechanisms.*.crank_stops_rad`. **These are not filled in yet**; the tool refuses to zero the ankles without
   them. Zeroed motors read 0 with the crank where `linkage.json` draws it at the zero pose (foot flat), which is what
   ParallelLinkageController expects.
@@ -357,3 +357,28 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   Passive ROM decides which one is right. Sign convention (pitch up = +) is to be confirmed in Phase 2. The 2026-12-18 right-leg hand sweep measured hip pitch at about
   182 deg and hip yaw at about 101 deg, against the design's 320 and 316. Those readings were taken during EtherCAT
   dropouts, so confirm them on a clean link before changing `DESIGN_RANGE_DEG`.
+- **CAD range of motion** (2026-12-19, `tools/cad_rom_sweep.py` on `robot.urdf`'s visual meshes,
+  `reports/cad_rom_both.json`). Each joint is swept alone with the others at zero. In `legs.yaml` as
+  `cad_range_deg`, and as the stop angles leg_zero and the stop search use (`stop_reference_deg`), replacing the design
+  ranges there:
+
+  | joint | right | left | limited by |
+  |---|---|---|---|
+  | hip pitch | -124.8 .. +45.1 | -45.0 .. +124.8 | a lug on the hip pitch link in an arc slot of the pelvis ring (designed stop, 170 deg of travel, mirrored left / right) |
+  | hip roll | -37.6 .. +165.8 | -37.8 .. +163.1 | hip roll link vs pelvis (in) and vs hip pitch link (out) |
+  | hip yaw | none in +/-180 | none | nothing in the CAD: only the cable wrap; **no reference stop**, never stop-searched, zeroed by pose |
+  | knee | -7.4 .. +158.8 | -7.3 .. +160.1 | shank vs thigh at both ends |
+  | ankle pitch | -26.0 .. +44.8 | (artifact) | link contact only: the URDF has no rods |
+  | ankle roll | -11.8 .. +11.1 | (artifact) | link contact only |
+
+  - **Hip pitch is CAD only, not yet confirmed on hardware**: check that the right hip pitch stops about 45 deg forward.
+    Its 170 deg span agrees with the ~182 deg of the 2026-12-18 hand sweep (dropout-tainted).
+  - **The URDF's +/-160 deg hip pitch is physically impossible** per the CAD (-125..+45 right, -45..+125 left).
+    `robot.urdf` and `robot_numbers.yaml` keep their limits for now: training and sim use them, so changing them is a
+    separate decision for the user.
+  - **With both legs on the rig**, a hip roll inward search reaches the OTHER leg's foot at about -17.6 deg (other
+    leg at zero), before its own stop at -37.6. `leg_stop_search.plan` notes it on that end and leg_autocal prints
+    it. The search would take the foot for the stop; the two-stop span check (20 deg short) then refuses to write
+    that zero.
+  - The left ankle's meshes overlap the shank differently at zero, so its +/-2..9 deg CAD result is a model
+    artifact: left out of the table.

@@ -67,7 +67,7 @@ def setup():
 def make(spec, table, offsets=OFFSETS, flip=(), shift=None):
     stops = {j.name: (-10.0, 10.0) for j in spec.joints}
     for m in ('right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee'):
-        stops[m] = (table.stop_reference(m, 'lower'), table.stop_reference(m, 'upper'))
+        stops[m] = table.travel(m)            # hip yaw: no CAD stop, the design range
     for m, (lo, hi) in (shift or {}).items():
         stops[m] = (lo, hi)
     sim = SimLegBackend(spec, stops, enabled=True, dt=0.02, lag_s=0.04)
@@ -76,17 +76,22 @@ def make(spec, table, offsets=OFFSETS, flip=(), shift=None):
 
 def test_plan_needs_the_folded_knee(setup):
     table, spec, model, caps, plan = setup
-    for name in ('right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee'):
+    for name in ('right_hip_pitch', 'right_hip_roll', 'right_knee'):
         for end in ('lower', 'upper'):
             assert plan[name][end]['feasible'], (name, end, plan[name][end]['why'])
-    assert plan['right_hip_pitch']['upper']['gravity'] == pytest.approx(14.2, abs=0.5)
+    for end in ('lower', 'upper'):                     # no CAD stop within +/-180 deg: never searched
+        assert not plan['right_hip_yaw'][end]['feasible'] and 'no reference stop' in plan['right_hip_yaw'][end]['why']
+    # the CAD stops (2026-12-19): right hip pitch -124.8 (back) .. +45.1 (forward); the heavy end is now the back one
+    assert plan['right_hip_pitch']['lower']['stop'] == pytest.approx(-124.8 * DEG)
+    assert plan['right_hip_pitch']['lower']['gravity'] == pytest.approx(14.2, abs=0.5)
+    assert 'other leg' in plan['right_hip_roll']['lower']['note'] and '-17.6' in plan['right_hip_roll']['lower']['note']
     # under the old 21.4 Nm X8 drive cap a straight leg could not be lifted to the stop: that is why the knee folds
     old = {m: (21.4 if 'ankle' not in m and 'yaw' not in m else c) for m, c in caps.items()}
     straight = ss.plan(model, table, 'right', old, knee_fold_deg=0.0)
-    assert not straight['right_hip_pitch']['upper']['feasible'] and 'drive cap allows' in \
-        straight['right_hip_pitch']['upper']['why']
+    assert not straight['right_hip_pitch']['lower']['feasible'] and 'drive cap allows' in \
+        straight['right_hip_pitch']['lower']['why']
     assert caps['right_hip_pitch'] == pytest.approx(72.0, abs=0.1)          # 60 % of the X8 peak (legs.yaml rows)
-    assert ss.plan(model, table, 'right', caps, knee_fold_deg=0.0)['right_hip_pitch']['upper']['feasible']
+    assert ss.plan(model, table, 'right', caps, knee_fold_deg=0.0)['right_hip_pitch']['lower']['feasible']
 
 
 def test_search_recovers_every_zero(setup):
@@ -97,8 +102,11 @@ def test_search_recovers_every_zero(setup):
     asked = []
     res = ss.search_leg(searcher, 'right', plan, start, table, confirm=lambda j, lo, hi: asked.append(j),
                         log=lambda *_: None)
-    assert asked == ['right_knee', 'right_hip_yaw', 'right_hip_roll', 'right_hip_pitch']
+    assert asked == ['right_knee', 'right_hip_roll', 'right_hip_pitch']       # hip yaw: no reference stop
     for name, off in OFFSETS.items():
+        if name == 'right_hip_yaw':
+            assert name not in res
+            continue
         r = res[name]
         assert r['range_ok'] and abs(r['disagreement_deg']) < 0.5, name
         assert r['delta_rad'] == pytest.approx(off, abs=0.3 * DEG), name               # the encoder offset
@@ -107,7 +115,8 @@ def test_search_recovers_every_zero(setup):
     data = ss.stops_calibration({'zero_offsets_rad': {}}, res, start, table, 'right')
     assert data['coordinate_frame'] == 'urdf'
     assert data['zero_offsets_rad']['right_knee'] == pytest.approx(OFFSETS['right_knee'], abs=0.3 * DEG)
-    assert sorted(data['soft_limits_rad']) == ['right_ankle_motor_a', 'right_ankle_motor_b']     # held, uncalibrated
+    # held, uncalibrated: the ankles, and hip yaw (no reference stop: it is zeroed by pose)
+    assert sorted(data['soft_limits_rad']) == ['right_ankle_motor_a', 'right_ankle_motor_b', 'right_hip_yaw']
 
 
 def test_flipped_direction_aborts(setup):
@@ -163,7 +172,8 @@ def test_reference_and_final_calibrations_load(setup, tmp_path):
     urdf = open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read()
     hw = HardwareConfig(MODELS, str(side_table), urdf, calibration_file=path, template_file=TEMPLATE)
     lim = {j.name: j.position_limits for j in hw.joints}
-    assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - 330 * DEG)
+    assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - (169.9 + 10) * DEG)   # CAD span
+    assert lim['right_hip_yaw'][0] == pytest.approx(start['right_hip_yaw'] - (316 + 10) * DEG)      # no CAD stop
     assert lim['right_ankle_motor_a'] == pytest.approx((0.3 - 60 * DEG, 0.3 + 60 * DEG))     # held: ss.HELD_WINDOW
     assert ref['hang_rad'] == start
     params = hw.controller_parameters()
@@ -182,8 +192,9 @@ def test_hips_need_the_knee_first(setup):
     searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=1.0)
     with pytest.raises(ss.SearchAborted, match='include the knee'):
         ss.search_leg(searcher, 'right', plan, start, table, joints=('hip_pitch',), log=lambda *_: None)
-    res = ss.search_leg(searcher, 'right', plan, start, table, joints=('hip_yaw',), log=lambda *_: None)
-    assert list(res) == ['right_hip_yaw'] and res['right_hip_yaw']['range_ok']
+    with pytest.raises(ss.SearchAborted, match='no reference stop'):         # asked for by name: refused
+        ss.search_leg(searcher, 'right', plan, start, table, joints=('hip_yaw',), log=lambda *_: None)
+    assert sim.commands == 0
 
 
 class TorqueLeg:
@@ -253,7 +264,7 @@ class TorqueLeg:
 
 
 def torque_leg(table, spec, **kw):
-    stops = {m: (table.stop_reference(m, 'lower'), table.stop_reference(m, 'upper'))
+    stops = {m: table.travel(m)
              for m in ('right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee')}
     return TorqueLeg(spec.motors, stops, OFFSETS, **kw)
 
@@ -274,13 +285,13 @@ def test_push_plan_stays_inside_the_controller_clamps():
 
 def test_search_works_under_the_kp_clamp_and_friction(setup):
     """The Pi failure: kp = cap / 4 deg was clamped to 40, the push stayed below friction and nothing moved. With the
-    ramped feedforward the knee and the hip yaw find their stops and the zeros come back."""
+    ramped feedforward the knee and the hip roll find their stops and the zeros come back."""
     table, spec, model, caps, plan = setup
     leg = torque_leg(table, spec, stiction=1.5, kinetic=1.0)
     start = {m: s.q for m, s in leg.read().items()}
     searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=0.5, limits=LIMITS)
-    res = ss.search_leg(searcher, 'right', plan, start, table, joints=('knee', 'hip_yaw'), log=lambda *_: None)
-    for name in ('right_knee', 'right_hip_yaw'):
+    res = ss.search_leg(searcher, 'right', plan, start, table, joints=('knee', 'hip_roll'), log=lambda *_: None)
+    for name in ('right_knee', 'right_hip_roll'):
         assert res[name]['range_ok'], res[name]
         assert res[name]['delta_rad'] == pytest.approx(OFFSETS[name], abs=0.5 * DEG), name
     assert leg.max_kp_seen <= 40.0 and leg.max_ff_seen <= 20.0

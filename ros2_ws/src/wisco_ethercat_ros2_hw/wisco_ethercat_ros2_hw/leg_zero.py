@@ -87,12 +87,26 @@ class LegTable:
         in_mech = {m for mm in self.mechs.values() for m in mm['motors']}
         return [n for n in self.side_motors(side) if n not in in_mech]
 
+    def has_stop_reference(self, joint):
+        return (self.table.get('stop_reference_deg') or {}).get(joint) is not None
+
     def stop_reference(self, joint, end):
-        """CAD stop angle (rad) of a single-motor joint; end 'lower' or 'upper'."""
+        """CAD stop angle (rad) of a single-motor joint; end 'lower' or 'upper'. Hip yaw has none (no stop in the CAD
+        within +/-180 deg): ValueError."""
         ref = (self.table.get('stop_reference_deg') or {}).get(joint)
         if ref is None:
-            raise ValueError('%s: no stop_reference_deg in %s' % (joint, self.path))
+            note = (self.table.get('cad_range_notes') or {}).get(joint, '')
+            raise ValueError('%s has no reference stop in %s%s' % (joint, os.path.basename(self.path),
+                                                                   ': ' + note if note else ''))
         return ref[0 if end == 'lower' else 1] * DEG
+
+    def travel(self, joint):
+        """(lower, upper) rad the joint can travel: its reference stops, else the design range (a joint without a CAD
+        stop, hip yaw), else None. Sizes the relative reference's windows."""
+        if self.has_stop_reference(joint):
+            return self.stop_reference(joint, 'lower'), self.stop_reference(joint, 'upper')
+        design = (self.table.get('design_range_deg') or {}).get(joint)
+        return (design[0] * DEG, design[1] * DEG) if design else None
 
     def mechanism(self, name, rod_lengths=None):
         """linkage.Mechanism, optionally with other rod lengths (m)."""
@@ -289,6 +303,11 @@ def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print, joint
     zeros = {}
     for j in table.single_joints(side):
         if joints and j not in joints:
+            continue
+        if not table.has_stop_reference(j):
+            if joints:
+                raise ValueError('%s has no reference stop: zero it with `leg_zero pose`' % j)
+            log('%s: no reference stop (hip yaw: none in the CAD), not zeroed here: use `leg_zero pose`' % j)
             continue
         end = (ends or {}).get(j, 'lower')
         ref = table.stop_reference(j, end)

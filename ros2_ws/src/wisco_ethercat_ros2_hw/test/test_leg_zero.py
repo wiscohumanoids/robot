@@ -70,7 +70,7 @@ def test_stops_recover_true_zeros(table):
             seated.append(name)
         return ''
     zeros = lz.run_stops(table, leg, 'left', seeds, ask=operator, log=lambda *_: None)
-    assert set(zeros) == set(table.side_motors('left'))
+    assert set(zeros) == set(table.side_motors('left')) - {'left_hip_yaw'}     # no reference stop: pose zeros it
     for m, z in zeros.items():
         assert z == pytest.approx(true_zero[m], abs=1e-3), m
 
@@ -162,7 +162,10 @@ def test_stops_hips_and_knee_only(table):
             leg.q[j] = table.stop_reference(j, 'lower')
         return ''
     zeros = lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False)
-    assert sorted(zeros) == ['right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee']
+    assert sorted(zeros) == ['right_hip_pitch', 'right_hip_roll', 'right_knee']
+    with pytest.raises(ValueError, match='no reference stop'):
+        lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False,
+                     joints=['right_hip_yaw'])
     zeros = lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False,
                          joints=['right_knee'])
     assert list(zeros) == ['right_knee']

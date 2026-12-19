@@ -470,9 +470,13 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     for name in [n for n in plan_ if n.split('_', 1)[1] in args.stop_joints]:
                         for end in ('lower', 'upper'):
                             e = plan_[name][end]
-                            log('  %s %s stop %+.0f deg: cap %.1f Nm (path gravity %.1f)%s' % (
+                            if e['stop'] is None:
+                                log('  %s %s: REFUSED: %s' % (name, end, e['why']))
+                                continue
+                            log('  %s %s stop %+.0f deg: cap %.1f Nm (path gravity %.1f)%s%s' % (
                                 name, end, e['stop'] / _D, e['cap'], e['gravity'],
-                                '' if e['feasible'] else '  REFUSED: ' + e['why']))
+                                '' if e['feasible'] else '  REFUSED: ' + e['why'],
+                                '\n      NOTE: ' + e['note'] if e.get('note') else ''))
                     log('  controller clamps: max_kp %s, max_command %s' % (
                         sorted(set(limits['max_kp'].values())), limits['max_command']))
 
@@ -553,7 +557,7 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                                               % (key, rec.get('calibration'), calib))
                     fits = grav.get('fits') or {}
                     refs = {m: (table.stop_reference(m, 'lower'), table.stop_reference(m, 'upper'))
-                            for m in table.single_joints(side)}
+                            for m in table.single_joints(side) if table.has_stop_reference(m)}
                     rom = zr.rom_estimates({j: tuple(v) for j, v in (rom_state.get('ranges') or {}).items()}, refs)
                     refinements, candidates = {}, {}
                     for j in ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee'):
