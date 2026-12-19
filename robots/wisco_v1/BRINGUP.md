@@ -209,7 +209,7 @@ damped hold is still inside) until their zeros exist.
   (blocked). `leg_gravity collect` runs only inside `leg_autocal` (its guards); standalone it refuses.
 - Calibration windows never carry across frames or new zeros, and `legs.launch.py enable_motion:=true` refuses a
   motor with neither a zero nor a window. Unzeroed ankles are held at their measured position, never solved or posed.
-- Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search (up to 321 deg) is opt-in.
+- Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search is opt-in (its whole +/-67 deg range: check the cable wrap).
 
 **Or the hand-held zero pose instead: `leg_autocal --side right --zeroing pose`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
 order and stops at the first problem, with a test-log entry at the end:
@@ -244,8 +244,7 @@ every motor is zeroed from the zero pose, held twice (re-placed in between, must
 them too without the crank-stop angles. `stops` is the cross-check where a stop is reachable (knee, ankle cranks).
  (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and `zero_from_hits`.)
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
-  0.25 deg); the zero puts the contact at `stop_reference_deg`, the CAD stops (open items: CAD range of motion).
-  Hip yaw has no reference stop: `stops` skips it, and it is zeroed with `pose`. Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
+  0.25 deg); the zero puts the contact at `stop_reference_deg`, the CAD stops (open items: CAD range of motion). Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
   angle, `mechanisms.*.crank_stops_rad`. **These are not filled in yet**; the tool refuses to zero the ankles without
   them. Zeroed motors read 0 with the crank where `linkage.json` draws it at the zero pose (foot flat), which is what
   ParallelLinkageController expects.
@@ -358,15 +357,15 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   182 deg and hip yaw at about 101 deg, against the design's 320 and 316. Those readings were taken during EtherCAT
   dropouts, so confirm them on a clean link before changing `DESIGN_RANGE_DEG`.
 - **CAD range of motion** (2026-12-19, `tools/cad_rom_sweep.py` on `robot.urdf`'s visual meshes,
-  `reports/cad_rom_both.json`). Each joint is swept alone with the others at zero. In `legs.yaml` as
-  `cad_range_deg`, and as the stop angles leg_zero and the stop search use (`stop_reference_deg`), replacing the design
-  ranges there:
+  `reports/cad_rom_both.json`, plus the Onshape hip yaw stop below). Each joint is swept alone with the others at
+  zero. In `legs.yaml` as `cad_range_deg`, and as the stop angles leg_zero and the stop search use
+  (`stop_reference_deg`), replacing the design ranges there:
 
   | joint | right | left | limited by |
   |---|---|---|---|
   | hip pitch | -124.8 .. +45.1 | -45.0 .. +124.8 | a lug on the hip pitch link in an arc slot of the pelvis ring (designed stop, 170 deg of travel, mirrored left / right) |
   | hip roll | -37.6 .. +165.8 | -37.8 .. +163.1 | hip roll link vs pelvis (in) and vs hip pitch link (out) |
-  | hip yaw | none in +/-180 | none | nothing in the CAD: only the cable wrap; **no reference stop**, never stop-searched, zeroed by pose |
+  | hip yaw | -67.0 .. +67.0 | -67.0 .. +67.0 (assumed) | **Onshape only**: the "J3 Hardstop" C plate (on the J3 Mount, upper thigh) stops a lobe of the "J3 Spacer" on the X6 output at its end tabs; +67.0 / -67.1 from straight, read from vertices (+/-2 deg); no Onshape mate has limits. The left (mirrored thigh) is assumed the same until checked |
   | knee | -7.4 .. +158.8 | -7.3 .. +160.1 | shank vs thigh at both ends |
   | ankle pitch | -26.0 .. +44.8 | (artifact) | link contact only: the URDF has no rods |
   | ankle roll | -11.8 .. +11.1 | (artifact) | link contact only |
@@ -382,3 +381,11 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
     that zero.
   - The left ankle's meshes overlap the shank differently at zero, so its +/-2..9 deg CAD result is a model
     artifact: left out of the table.
+  - **`robot.urdf`'s meshes predate the current Onshape CAD**: they lack the J3 Hardstop, so the mesh sweep found
+    no hip yaw stop at all (`make_leg_table.ONSHAPE_STOPS` adds it). The sweep can miss stops: re-export the URDF
+    from Onshape. The knee has "R-F-J4 Hardstop" / "R-R-J4 Hardstop" parts in Onshape too. Whether the sweep's knee
+    stops (-7.4 / +158.8, shank vs thigh at 34-40 mm from the axis) are those parts is not yet checked against Onshape.
+  - The 2026-12-18 hand sweep read hip yaw -40.4 .. +61.3 deg from hanging (101.7 deg span): inside +/-67, so it
+    probably did not reach the + stop.
+  - Hip yaw's stop search stays opt-in (`--stop-joints ... hip_yaw`): it turns the leg through its whole +/-67 deg
+    range and up to about 15 deg past the first stop it meets, so check the cable wrap first.

@@ -56,13 +56,21 @@ DESIGN_RANGE_DEG = {
 # The CAD range of motion (tools/cad_rom_sweep.py on robot.urdf's visual meshes, 2026-12-19): each joint swept alone,
 # the others at zero; "self" contacts (same leg + pelvis) are the joint's own stops. The stop search and leg_zero take
 # their stop angles from these (stop_reference_deg) for the joints with a CAD stop; the user's design ranges stay as
-# the record of their numbers (design_range_deg).
+# the record of their numbers (design_range_deg). ONSHAPE_STOPS adds the stops the URDF's meshes lack.
 CAD_REPORT = os.path.join(HERE, 'reports', 'cad_rom_both.json')
-CAD_STOP_JOINTS = ['hip_pitch', 'hip_roll', 'knee']    # hip yaw: no stop in the CAD within +/-180 deg
+CAD_STOP_JOINTS = ['hip_pitch', 'hip_roll', 'hip_yaw', 'knee']
+# Stops that are in the Onshape CAD but not in robot.urdf's meshes (they predate it), so the mesh sweep cannot see
+# them: they override its result. Hip yaw: the "J3 Hardstop" C plate (Upper Thigh Parts, on the J3 Mount) stops a lobe
+# of the "J3 Spacer" on the X6 output at its end tabs; +67.0 / -67.1 deg from straight, read from the vertices (+/-2
+# deg); no Onshape mate has limits (2026-12-19). The left thigh is the mirrored part: assumed the same until checked.
+ONSHAPE_STOPS = {
+    'right_hip_yaw': ([-67.0, 67.0], 'Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg'),
+    'left_hip_yaw': ([-67.0, 67.0], 'Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg; '
+                                    'assumed = right (mirrored thigh) until checked'),
+}
 CAD_NOTES = {
     'hip_pitch': 'CAD, not yet confirmed on hardware: a lug on the hip pitch link in an arc slot of the pelvis ring '
                  '(170 deg of travel, mirrored left / right)',
-    'hip_yaw': 'no stop in the CAD within +/-180 deg (only the cable wrap): no reference stop',
     'ankle_pitch': 'link contact only (foot / pitch link vs shank): the URDF has no rods',
     'ankle_roll': 'link contact only (foot vs shank): the URDF has no rods',
 }
@@ -83,6 +91,8 @@ def cad_ranges(path=CAD_REPORT):
         ranges[name] = None if None in ends else [round(e['deg'], 1) for e in ends]
         if short in CAD_NOTES:
             notes[name] = CAD_NOTES[short]
+        if name in ONSHAPE_STOPS:
+            ranges[name], notes[name] = list(ONSHAPE_STOPS[name][0]), ONSHAPE_STOPS[name][1]
         hit = [(row.get(end) or {}).get('other') for end in ('lower', 'upper')]
         if any(hit):
             other[name] = [round(h['deg'], 1) if h else None for h in hit]
@@ -174,7 +184,7 @@ def build():
         # contact with the OTHER leg standing at zero, before this joint's own stop (a rig with both legs on it)
         'cad_other_leg_contact_deg': cad_other,
         # hard-stop angles of the single-motor joints for leg_zero / the stop search (deg, [lower, upper]): the CAD
-        # stops of hip pitch, hip roll and the knee. Hip yaw has none (CAD_NOTES): no stop search, no stop zeroing
+        # stops (hip yaw: the Onshape J3 Hardstop, ONSHAPE_STOPS)
         'stop_reference_deg': {n: cad[n] for n in cad
                                if n.split('_', 1)[1] in CAD_STOP_JOINTS and cad[n] is not None},
     }
@@ -190,8 +200,8 @@ HEADER = """# Wisco V1 legs: joint table for the two leg EtherCAT lines (one IgH
 # Drive order and directions are assumptions until Phase 2 of BRINGUP.md confirms them.
 # joint_limits_rad: the URDF limits of the leg joints (ankles in joint space); design_range_deg: the Legs V2 design
 # ranges. The ROM tool reports measured ranges against both and the soft limits. cad_range_deg: the CAD range of
-# motion (tools/cad_rom_sweep.py, reports/cad_rom_both.json); stop_reference_deg: the stop angles leg_zero and the
-# stop search use, the CAD stops (hip yaw has none).
+# motion (tools/cad_rom_sweep.py, reports/cad_rom_both.json, plus the Onshape hip yaw stop the URDF meshes lack);
+# stop_reference_deg: the stop angles leg_zero and the stop search use, the CAD stops.
 """
 
 

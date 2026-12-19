@@ -681,7 +681,8 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap.add_argument('--stop-joints', nargs='+', default=['knee', 'hip_roll', 'hip_pitch'],
                     help='powered_stops: these joints, in the order given by leg_stop_search.ORDER (the knee must come '
                          'first when the hips are searched: they are searched with it folded). hip_yaw is opt-in: '
-                         'its search turns the leg up to 321 deg, so check the cable wrap first')
+                         'its search turns the leg through its whole range (the Onshape stops, +/-67 deg) and up to '
+                         'about 15 deg past the first stop it meets, so check the cable wrap first')
     ap.add_argument('--data-dir', default=os.path.expanduser('~/leg_logs'))
     ap.add_argument('--no-log-entry', action='store_true')
     args = ap.parse_args(argv)

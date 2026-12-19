@@ -201,11 +201,10 @@ def test_leg_zero_stops_end_to_end_on_soem(tmp_path):
         def positions(self):
             return line.capture(samples=2, spacing=0)
     zeros = leg_zero.run_stops(table, Reader(), 'left', {}, ask=operator, log=lambda *_: None)
-    assert 'left_hip_yaw' not in zeros                         # no reference stop (CAD): zeroed by pose
-    for m in [m for m in line.motors if m != 'left_hip_yaw']:
+    for m in line.motors:
         assert zeros[m] == pytest.approx(true_zero[m], abs=2 * RPC['x8_150'])
     table.calib_dir = str(tmp_path)
-    path = leg_zero.write_calibration(table, dict(zeros, left_hip_yaw=true_zero['left_hip_yaw']))
+    path = leg_zero.write_calibration(table, zeros)
     line2, master2 = make_line(calibration=path)
     for k, m in enumerate(line2.motors):
         master2.slaves[k].counts = master.slaves[k].counts

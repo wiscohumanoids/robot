@@ -82,7 +82,7 @@ def plan(model, table, side, drive_caps, knee_fold_deg=KNEE_FOLD_DEG, margin_nm=
         k = model.names.index(name)
         ends = {}
         if not table.has_stop_reference(name):
-            why = 'no reference stop (the CAD has no %s stop within +/-180 deg): not searched' % j
+            why = 'no reference stop in the table (stop_reference_deg): not searched' 
             out[name] = {end: {'stop': None, 'cap': 0.0, 'gravity': 0.0, 'feasible': False, 'why': why, 'note': ''}
                          for end in ('lower', 'upper')}
             continue
@@ -402,7 +402,7 @@ class Searcher:
 
 
 def search_leg(searcher, side, plan_, start, table, confirm=None, joints=None, log=print):
-    """The whole leg in ORDER (default: every joint with a reference stop; hip yaw has none). After the knee, it is
+    """The whole leg in ORDER (default: every joint with a reference stop in the table). After the knee, it is
     folded to KNEE_FOLD_DEG (absolute, from its fresh two-stop zero) and held there for the hips; at the end every
     joint returns to where it hung. Returns {joint: two_stop_zero}."""
     from .leg_zero_refine import two_stop_zero

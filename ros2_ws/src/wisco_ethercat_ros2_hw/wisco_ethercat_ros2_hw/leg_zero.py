@@ -91,8 +91,8 @@ class LegTable:
         return (self.table.get('stop_reference_deg') or {}).get(joint) is not None
 
     def stop_reference(self, joint, end):
-        """CAD stop angle (rad) of a single-motor joint; end 'lower' or 'upper'. Hip yaw has none (no stop in the CAD
-        within +/-180 deg): ValueError."""
+        """CAD stop angle (rad) of a single-motor joint; end 'lower' or 'upper'. A joint the table gives no stop:
+        ValueError."""
         ref = (self.table.get('stop_reference_deg') or {}).get(joint)
         if ref is None:
             note = (self.table.get('cad_range_notes') or {}).get(joint, '')
@@ -101,12 +101,11 @@ class LegTable:
         return ref[0 if end == 'lower' else 1] * DEG
 
     def travel(self, joint):
-        """(lower, upper) rad the joint can travel: its reference stops, else the design range (a joint without a CAD
-        stop, hip yaw), else None. Sizes the relative reference's windows."""
+        """(lower, upper) rad between the joint's reference stops, or None without them. Sizes the relative
+        reference's windows (a joint without stops gets the held window)."""
         if self.has_stop_reference(joint):
             return self.stop_reference(joint, 'lower'), self.stop_reference(joint, 'upper')
-        design = (self.table.get('design_range_deg') or {}).get(joint)
-        return (design[0] * DEG, design[1] * DEG) if design else None
+        return None
 
     def mechanism(self, name, rod_lengths=None):
         """linkage.Mechanism, optionally with other rod lengths (m)."""
@@ -307,7 +306,7 @@ def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print, joint
         if not table.has_stop_reference(j):
             if joints:
                 raise ValueError('%s has no reference stop: zero it with `leg_zero pose`' % j)
-            log('%s: no reference stop (hip yaw: none in the CAD), not zeroed here: use `leg_zero pose`' % j)
+            log('%s: no reference stop in the table, not zeroed here: use `leg_zero pose`' % j)
             continue
         end = (ends or {}).get(j, 'lower')
         ref = table.stop_reference(j, end)
