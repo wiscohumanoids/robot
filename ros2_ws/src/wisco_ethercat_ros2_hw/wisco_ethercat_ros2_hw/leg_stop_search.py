@@ -430,9 +430,11 @@ def _search_all(searcher, side, plan_, start, todo, log, two_stop_zero):
         log('  %s: zero %+.2f deg (lower end %+.2f, upper end %+.2f); span %.1f vs table %.1f%s' % (
             name, res['delta_rad'] / DEG, res['lower_estimate_deg'], res['upper_estimate_deg'],
             res['range_measured_deg'], res['range_cad_deg'], '' if res['range_ok'] else '  SPAN OFF'))
-        if j == 'knee':
+        if j == 'knee' and any(h in todo for h in ('hip_roll', 'hip_pitch')):
             fold = KNEE_FOLD_DEG * DEG + res['delta_rad']             # absolute 150 deg in these coordinates
-            searcher.move(name, fold, plan_[name]['upper']['cap'])
+            searcher.move(name, fold, plan_[name]['upper']['cap'])     # only when the hips that need it follow
+        elif j == 'knee':
+            searcher.move(name, start[name], plan_[name]['upper']['cap'])
         else:
             searcher.move(name, start[name], max(plan_[name]['lower']['cap'], plan_[name]['upper']['cap']))
     knee = '%s_knee' % side

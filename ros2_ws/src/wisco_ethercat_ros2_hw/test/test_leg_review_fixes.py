@@ -266,3 +266,15 @@ def test_wait_fresh_waits_for_the_relaunch():
     from wisco_ethercat_ros2_hw.leg_rom import RosBackend
     st = RosBackend.wait_fresh(b, timeout_s=30.0)
     assert 'right_knee' in st
+
+
+def test_knee_only_search_does_not_fold_the_knee(setup):
+    table, spec, model, plan = setup
+    sim, leg = make(spec, table)
+    start = {m: s.q for m, s in leg.read().items()}
+    searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=1.0)
+    ss.search_leg(searcher, 'right', plan, start, table, log=lambda *_: None, joints=('knee',))
+    upper = table.stop_reference('right_knee', 'upper') + OFFSETS['right_knee']
+    # after the second upper contact the knee only backs off (5 deg) and returns: never held folded at 150 deg
+    assert sim.max_target['right_knee'][1] <= upper + ss.LAG_CONTACT + 1e-6
+    assert leg.read()['right_knee'].q == pytest.approx(start['right_knee'], abs=1.0 * DEG)
