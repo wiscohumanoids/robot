@@ -320,6 +320,7 @@ class SimLegBackend(Backend):
         self.t = 0.0
         self.targets = None
         self.kp = self.kd = 0.0
+        self.ff = {}
         self.faults = faults or {}          # {time: 'bus' | motor name}: inject at that time
         self.status = {m: (STATUS_OPERATION_ENABLED if enabled else 0x0040) for m in spec.motors}
         self.max_target = {}                # per motor, the furthest commanded target (tests: never past soft)
@@ -339,13 +340,13 @@ class SimLegBackend(Backend):
         motors = self.spec.motor_targets(self.q)
         tgt = self.targets or motors
         return {m: MotorState(q=motors[m], qd=0.0,
-                              tau=(self.kp[m] * (tgt[m] - motors[m]) if self.targets else 0.0),
+                              tau=(self.kp[m] * (tgt[m] - motors[m]) + self.ff.get(m, 0.0) if self.targets else 0.0),
                               status_word=self.status[m]) for m in self.spec.motors}
 
-    def command(self, targets, kp, kd):
+    def command(self, targets, kp, kd, ff=None):
         if not self.enabled:
             raise RuntimeError('drives are disabled')
-        self.targets, self.kp, self.kd = dict(targets), kp, kd
+        self.targets, self.kp, self.kd, self.ff = dict(targets), kp, kd, dict(ff or {})
         self.commands += 1
         for m, v in targets.items():
             self.max_target.setdefault(m, [v, v])
@@ -369,12 +370,12 @@ class SimLegBackend(Backend):
                 self.q[n] = new
 
 
-def mit_command_data(order, targets, kp, kd):
+def mit_command_data(order, targets, kp, kd, ff=None):
     """The mit_controller command payload: per motor in the controller's order [position, velocity, effort ff, kp, kd]
-    (SafeCommandController, 5 values per joint)."""
+    (SafeCommandController, 5 values per joint; it clamps kp to max_kp, kd to max_kd, ff to max_command)."""
     data = []
     for m in order:
-        data += [float(targets[m]), 0.0, 0.0, float(kp[m]), float(kd[m])]
+        data += [float(targets[m]), 0.0, float((ff or {}).get(m, 0.0)), float(kp[m]), float(kd[m])]
     return data
 
 
@@ -466,12 +467,12 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
             raise BusError('/joint_states stale for %.1f s' % (self._now() - self.stamp))
         return {m: MotorState(*self.state[m], status_word=self.status.get(m, 0)) for m in self.order}
 
-    def command(self, targets, kp, kd):
+    def command(self, targets, kp, kd, ff=None):
         if self.order != list(self.spec.motors):
             raise RuntimeError('this backend reads one leg only; powered commands need every motor of the table')
         msg = self._Float64MultiArray()
         # rclpy stores Float64MultiArray.data as array('d'): build a list and assign it once (array += list raises)
-        msg.data = mit_command_data(self.order, targets, kp, kd)
+        msg.data = mit_command_data(self.order, targets, kp, kd, ff)
         self.pub.publish(msg)
 
     def release(self):

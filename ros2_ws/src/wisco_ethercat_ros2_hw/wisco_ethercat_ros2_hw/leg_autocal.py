@@ -381,7 +381,11 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                             log('  %s %s stop %+.0f deg: cap %.1f Nm (path gravity %.1f)%s' % (
                                 name, end, e['stop'] / _D, e['cap'], e['gravity'],
                                 '' if e['feasible'] else '  REFUSED: ' + e['why']))
-                    searcher = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log)
+                    limits = ss.controller_limits(hw, motors)              # what SafeCommandController clamps to
+                    log('  controller clamps: max_kp %s, max_command %s' % (
+                        sorted(set(limits['max_kp'].values())), limits['max_command']))
+                    searcher = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log,
+                                           limits=limits)
 
                     def confirm(joint, lo, hi):
                         confirm_powered('powered_stops', '%s: search both stops (%+.0f and %+.0f deg in the table) '

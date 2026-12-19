@@ -7,6 +7,7 @@ import math
 import os
 import sys
 
+import numpy as np
 import pytest
 import yaml
 
@@ -41,8 +42,9 @@ class Uncalibrated:
         return {m: MotorState(q=self._sign(m) * s.q + self.off.get(m, 0.0), qd=s.qd, tau=self._sign(m) * s.tau,
                               status_word=s.status_word) for m, s in st.items()}
 
-    def command(self, targets, kp, kd):
-        self.sim.command({m: self._sign(m) * (v - self.off.get(m, 0.0)) for m, v in targets.items()}, kp, kd)
+    def command(self, targets, kp, kd, ff=None):
+        self.sim.command({m: self._sign(m) * (v - self.off.get(m, 0.0)) for m, v in targets.items()}, kp, kd,
+                         {m: self._sign(m) * v for m, v in (ff or {}).items()})
 
     def wait(self):
         self.sim.wait()
@@ -157,7 +159,7 @@ def test_reference_and_final_calibrations_load(setup, tmp_path):
     urdf = open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read()
     hw = HardwareConfig(MODELS, str(side_table), urdf, calibration_file=path, template_file=TEMPLATE)
     lim = {j.name: j.position_limits for j in hw.joints}
-    assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - 325 * DEG)
+    assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - 330 * DEG)
     assert lim['right_ankle_motor_a'] == pytest.approx((0.3 - 2 * DEG, 0.3 + 2 * DEG))
     params = hw.controller_parameters()
     assert params['position_min'][0] == pytest.approx(lim['right_hip_pitch'][0])
@@ -177,3 +179,149 @@ def test_hips_need_the_knee_first(setup):
         ss.search_leg(searcher, 'right', plan, start, table, joints=('hip_pitch',), log=lambda *_: None)
     res = ss.search_leg(searcher, 'right', plan, start, table, joints=('hip_yaw',), log=lambda *_: None)
     assert list(res) == ['right_hip_yaw'] and res['right_hip_yaw']['range_ok']
+
+
+class TorqueLeg:
+    """A torque-driven right leg (what the kinematic SimLegBackend cannot show, found on the Pi 2026-12-18): each
+    single joint moves only when the drive's torque beats static friction; the commands go through
+    SafeCommandController's clamps (kp <= max_kp, feedforward <= max_command) and the drive applies
+    kp (q* - q) - kd qd + ff; hard stops; encoder offsets; `frozen` joints never apply their commands."""
+    dt = 0.02
+
+    def __init__(self, motors, stops, offsets, max_kp=40.0, max_ff=20.0, stiction=1.5, kinetic=1.0, gravity=None,
+                 frozen=(), flip=(), inertia=0.05, damping=0.5):
+        self.motors, self.stops, self.off = list(motors), stops, offsets
+        self.max_kp, self.max_ff, self.fs, self.fk = max_kp, max_ff, stiction, kinetic
+        self.g, self.frozen, self.flip = gravity or {}, set(frozen), set(flip)
+        self.I, self.b = inertia, damping
+        self.q = {m: 0.0 for m in self.motors}
+        self.qd = {m: 0.0 for m in self.motors}
+        self.tau = {m: 0.0 for m in self.motors}
+        self.cmd = None
+        self.max_ff_seen = 0.0
+        self.max_kp_seen = 0.0
+
+    def _s(self, m):
+        return -1.0 if m in self.flip else 1.0
+
+    def read(self):
+        return {m: MotorState(q=self._s(m) * self.q[m] + self.off.get(m, 0.0), qd=self._s(m) * self.qd[m],
+                              tau=self._s(m) * self.tau[m], status_word=0x0237) for m in self.motors}
+
+    def command(self, targets, kp, kd, ff=None):
+        c = {}
+        for m in self.motors:
+            k = min(float(kp[m]), self.max_kp)                       # SafeCommandController clamps
+            f = max(-self.max_ff, min(self.max_ff, float((ff or {}).get(m, 0.0))))
+            self.max_kp_seen = max(self.max_kp_seen, k)
+            self.max_ff_seen = max(self.max_ff_seen, abs(f))
+            c[m] = (self._s(m) * (targets[m] - self.off.get(m, 0.0)), k, float(kd[m]), self._s(m) * f)
+        self.cmd = c
+
+    def release(self):
+        self.cmd = None
+
+    def wait(self):
+        h = self.dt / 10
+        for _ in range(10):
+            for m in self.motors:
+                if m not in self.stops:                               # the ankles: held still
+                    continue
+                if self.cmd is None or m in self.frozen:
+                    tau = 0.0
+                else:
+                    tgt, k, kd, f = self.cmd[m]
+                    tau = k * (tgt - self.q[m]) - kd * self.qd[m] + f
+                self.tau[m] = tau
+                net = tau + self.g.get(m, 0.0)
+                if self.qd[m] == 0.0 and abs(net) <= self.fs:
+                    continue
+                fric = self.fk * (np.sign(self.qd[m]) if self.qd[m] else np.sign(net))
+                qd = self.qd[m] + (net - fric - self.b * self.qd[m]) / self.I * h
+                if self.qd[m] and np.sign(qd) != np.sign(self.qd[m]) and abs(net) <= self.fs:
+                    qd = 0.0                                          # friction stops it
+                q = self.q[m] + qd * h
+                lo, hi = self.stops[m]
+                if q <= lo or q >= hi:
+                    q, qd = min(max(q, lo), hi), 0.0
+                self.q[m], self.qd[m] = q, qd
+
+
+def torque_leg(table, spec, **kw):
+    stops = {m: (table.stop_reference(m, 'lower'), table.stop_reference(m, 'upper'))
+             for m in ('right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee')}
+    return TorqueLeg(spec.motors, stops, OFFSETS, **kw)
+
+
+LIMITS = {'max_kp': {m: 40.0 for m in OFFSETS}, 'max_command': {'right_hip_pitch': 20.0, 'right_hip_roll': 20.0,
+                                                                 'right_hip_yaw': 12.0, 'right_knee': 20.0}}
+
+
+def test_push_plan_stays_inside_the_controller_clamps():
+    searcher = object.__new__(ss.Searcher)
+    searcher.max_kp, searcher.max_ff = LIMITS['max_kp'], LIMITS['max_command']
+    kp, ki, ff_max = searcher.push_gains('right_hip_pitch', 19.2)
+    assert kp == 40.0 and ff_max == pytest.approx(19.2 - 40 * ss.LAG_CONTACT)          # 16.4 Nm, under 20
+    assert kp * ss.LAG_CONTACT + ff_max == pytest.approx(19.2)                           # the push tops out at the cap
+    kp, ki, ff_max = searcher.push_gains('right_hip_yaw', 5.0)
+    assert kp == 40.0 and ff_max == pytest.approx(5.0 - 40 * ss.LAG_CONTACT)
+
+
+def test_search_works_under_the_kp_clamp_and_friction(setup):
+    """The Pi failure: kp = cap / 4 deg was clamped to 40, the push stayed below friction and nothing moved. With the
+    ramped feedforward the knee and the hip yaw find their stops and the zeros come back."""
+    table, spec, model, caps, plan = setup
+    leg = torque_leg(table, spec, stiction=1.5, kinetic=1.0)
+    start = {m: s.q for m, s in leg.read().items()}
+    searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=0.5, limits=LIMITS)
+    res = ss.search_leg(searcher, 'right', plan, start, table, joints=('knee', 'hip_yaw'), log=lambda *_: None)
+    for name in ('right_knee', 'right_hip_yaw'):
+        assert res[name]['range_ok'], res[name]
+        assert res[name]['delta_rad'] == pytest.approx(OFFSETS[name], abs=0.5 * DEG), name
+    assert leg.max_kp_seen <= 40.0 and leg.max_ff_seen <= 20.0
+
+
+def test_commands_not_reaching_the_drive_abort_before_the_search(setup):
+    table, spec, model, caps, plan = setup
+    leg = torque_leg(table, spec, frozen=('right_knee',))
+    start = {m: s.q for m, s in leg.read().items()}
+    searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=0.5, limits=LIMITS)
+    with pytest.raises(ss.SearchAborted, match='did not move'):
+        searcher.search_joint('right_knee', 'knee', plan['right_knee'], start['right_knee'])
+
+
+def test_jog_catches_a_flipped_direction(setup):
+    table, spec, model, caps, plan = setup
+    # the drive's own frame is flipped against what the joint table says: a + command is seen as -
+    leg2 = torque_leg(table, spec)
+    leg2.off = {}
+
+    class Flipped:
+        dt = leg2.dt
+
+        def read(self):
+            st = leg2.read()
+            st['right_hip_yaw'] = MotorState(q=-st['right_hip_yaw'].q, qd=-st['right_hip_yaw'].qd,
+                                             tau=st['right_hip_yaw'].tau, status_word=0x0237)
+            return st
+
+        def command(self, targets, kp, kd, ff=None):
+            leg2.command(targets, kp, kd, ff)
+
+        def wait(self):
+            leg2.wait()
+
+        def release(self):
+            leg2.release()
+    searcher = ss.Searcher(Flipped(), spec.motors, {}, log=lambda *_: None, speed=0.5, limits=LIMITS)
+    with pytest.raises(ss.SearchAborted, match='flipped'):
+        searcher.jog_check('right_hip_yaw', 5.0)
+
+
+def test_friction_above_the_cap_aborts(setup):
+    table, spec, model, caps, plan = setup
+    leg = torque_leg(table, spec, stiction=30.0, kinetic=25.0)
+    start = {m: s.q for m, s in leg.read().items()}
+    searcher = ss.Searcher(leg, spec.motors, {}, log=lambda *_: None, speed=0.5, limits=LIMITS)
+    with pytest.raises(ss.SearchAborted, match='did not move'):
+        searcher.search_joint('right_knee', 'knee', plan['right_knee'], start['right_knee'])

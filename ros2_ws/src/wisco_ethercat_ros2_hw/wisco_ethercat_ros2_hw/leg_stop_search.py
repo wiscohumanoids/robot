@@ -9,8 +9,13 @@ whole table travel either way (span + 5 deg), every other motor +/-2 deg (held).
 controller enforces the windows and the tool enforces the tighter limits below.
 
 The search, per joint (KNEE first, then the knee is folded to KNEE_FOLD_DEG and held, then hip yaw, roll, pitch):
-  * slow approach (SPEED), the others held at low stiffness; the target leads the joint by at most LAG_CONTACT and
-    kp = cap / LAG_CONTACT, so pushing on a stop reaches the cap and no more;
+  * a jog check first: a +/-2 deg command that /joint_states must show the right way (commands that never reach the
+    drive look exactly like a hold);
+  * slow approach (SPEED), the others held at low stiffness; the target leads the joint by at most LAG_CONTACT. The
+    push is kp x lead + a feedforward: kp at most the controller's max_kp (SafeCommandController clamps it: legs.yaml
+    mit_max_kp 40), the feedforward ramping while the joint lags, within max_command and cap - kp x LAG_CONTACT, so
+    pushing on a stop reaches the cap and no more; ahead of the target (friction broke) it unwinds;
+  * no progress (< 1 deg in NO_PROGRESS_S) while the push is still below the cap: abort (commands not applied);
   * cap = worst gravity torque on the path from hanging to that stop (CAD inertials, knee folded for the hips) +
     MARGIN_NM, never above 90 % of the drive's own cap; a stop that needs more is refused with the numbers;
   * contact = lag over 0.8 x LAG_CONTACT, stalled, torque at >= 85 % of the cap, for CONTACT_CYCLES cycles; back off
@@ -39,11 +44,22 @@ STALL_RAD_S = 0.03
 BACKOFF = 5.0 * DEG
 STOP_REPEAT = 0.25 * DEG
 HANG_TOL = 15.0 * DEG
-EXTRA = 5.0 * DEG
+EXTRA = 5.0 * DEG                # the tool's travel limit past the table span
+WINDOW_EXTRA = 10.0 * DEG        # the controller's window past it: clear of SafeCommandController's 0.1 rad soft
+                                 # margin, where it scales the feedforward down
 MARGIN_NM = 5.0
 HOLD_KP = {'x8_150': 60.0, 'x6_60': 30.0, 'x4_36': 10.0}
 HOLD_KD = 1.0
 GRAVITY_REFERENCED = ('knee', 'hip_roll', 'hip_pitch')     # these hang at ~0: the first stop's travel is known
+RAMP_S = 2.0                     # the feedforward reaches its share of the cap in ~2 s of full lag
+NO_PROGRESS_S = 4.0              # less than 1 deg in this long, below the cap: abort
+JOG = 2.0 * DEG                  # the pre-search jog
+JOG_SEEN = 1.0 * DEG
+JOG_TIMEOUT_S = 3.0
+SETTLE_S = 3.0                   # a move: this long at its target to settle within 1 deg ...
+MOVE_TOL = 3.0 * DEG             # ... else it is accepted within this, or aborts
+MOVE_SLACK_S = 15.0              # every loop has a time budget: distance / speed + slack
+APPROACH_SLACK_S = 30.0
 
 
 class SearchAborted(RuntimeError):
@@ -86,15 +102,26 @@ def drive_caps(hw, motors):
     return {m: joints[m].max_torque_permille * float(joints[m].model['effort_nm_per_permille']) for m in motors}
 
 
+def controller_limits(hw, motors):
+    """{'max_kp': {motor: Nm/rad}, 'max_command': {motor: Nm}}: the mit_controller clamps, from the same generator the
+    launch writes its parameters with (HardwareConfig.controller_parameters)."""
+    p = hw.controller_parameters()
+    names = p['joints']
+    out = {'max_kp': {}, 'max_command': {}}
+    for key in out:
+        out[key] = {n: float(v) for n, v in zip(names, p[key]) if n in motors}
+    return out
+
+
 def reference_calibration(table, side, start, previous=None, searched=None):
     """The relative calibration the powered search runs under: windows around `start` ({motor: rad, current
-    coordinates}): searched joints +/- (table span + EXTRA), every other motor +/- 2 deg."""
+    coordinates}): searched joints +/- (table span + WINDOW_EXTRA), every other motor +/- 2 deg."""
     searched = searched or ['%s_%s' % (side, j) for j in ORDER]
     soft = {}
     for m, q in start.items():
         if m in searched:
             span = table.stop_reference(m, 'upper') - table.stop_reference(m, 'lower')
-            w = span + EXTRA
+            w = span + WINDOW_EXTRA
         else:
             w = 2.0 * DEG
         soft[m] = [float(q - w), float(q + w)]
@@ -112,12 +139,19 @@ class Searcher:
     """Drives one leg through its stop searches. backend: read() -> {motor: MotorState}, command(targets, kp, kd),
     wait(), release(), dt. All angles are in the coordinates the backend reports (relative before zeroing)."""
 
-    def __init__(self, backend, motors, models, log=print, speed=SPEED):
+    def __init__(self, backend, motors, models, log=print, speed=SPEED, limits=None):
+        """limits: the mit_controller's own clamps, {'max_kp': {motor: Nm/rad}, 'max_command': {motor: Nm}}
+        (controller_limits()): SafeCommandController clamps every kp and feedforward to them, so the push is planned
+        inside them."""
         self.b, self.motors, self.log, self.speed = backend, list(motors), log, speed
+        limits = limits or {}
+        self.max_kp = dict(limits.get('max_kp') or {})
+        self.max_ff = dict(limits.get('max_command') or {})
         st = backend.read()
         self.hold = {m: st[m].q for m in self.motors}
-        self.kp = {m: HOLD_KP.get(models.get(m, ''), 20.0) for m in self.motors}
+        self.kp = {m: min(HOLD_KP.get(models.get(m, ''), 20.0), self.max_kp.get(m, math.inf)) for m in self.motors}
         self.kd = {m: HOLD_KD for m in self.motors}
+        self.ff = {m: 0.0 for m in self.motors}
 
     def _check(self, st, joint, cap):
         bad = [m for m in self.motors if st[m].fault or not st[m].enabled]
@@ -126,58 +160,154 @@ class Searcher:
         if abs(st[joint].tau) > 1.15 * cap:
             raise SearchAborted('%s torque %.1f Nm above 1.15 x the %.1f Nm cap' % (joint, st[joint].tau, cap))
 
-    def _step(self, joint, target, kp):
+    def _step(self, joint, target, kp, ff=0.0):
         targets = dict(self.hold)
         targets[joint] = target
         kps = dict(self.kp)
         kps[joint] = kp
-        self.b.command(targets, kps, self.kd)
+        ffs = dict(self.ff)
+        ffs[joint] = ff
+        self.b.command(targets, kps, self.kd, ffs)
         self.b.wait()
         return self.b.read()
 
-    def move(self, joint, goal, cap, speed=None):
-        """Slowly to `goal` (the joint's own hold stiffness), then hold it there."""
-        speed = speed or self.speed
-        st = self.b.read()
-        target = st[joint].q
-        step = speed * self.b.dt
-        while abs(goal - target) > 1e-9:
-            target += max(-step, min(step, goal - target))
-            st = self._step(joint, target, self.kp[joint])
-            self._check(st, joint, max(cap, 3.0))
-        for _ in range(int(0.5 / self.b.dt)):
-            st = self._step(joint, target, self.kp[joint])
-        self.hold[joint] = target
-        return st[joint].q
+    def push_gains(self, joint, cap):
+        """(kp, ki, ff_max): kp at most the controller's max_kp; the rest of the push up to `cap` comes from a
+        feedforward that ramps (rate ki x lead) while the joint lags, never above the controller's max_command or
+        cap - kp x LAG_CONTACT. The total push is therefore at most `cap` (at LAG_CONTACT lead)."""
+        kp = min(cap / LAG_CONTACT, self.max_kp.get(joint, math.inf))
+        ff_max = max(0.0, min(cap - kp * LAG_CONTACT, self.max_ff.get(joint, math.inf)))
+        ki = cap / (LAG_CONTACT * RAMP_S)
+        return kp, ki, ff_max
 
-    def approach(self, joint, direction, limit, cap, speed=None):
-        """Toward `limit` until contact; returns the contact angle. Raises SearchAborted at the limit."""
+    def _drive(self, joint, direction, target, q, ff, ki, ff_max, kp):
+        """One feedforward update: ramp while lagging, unwind when ahead, within [-ff_max, ff_max] (direction frame)."""
+        lead = direction * (target - q)
+        ff = min(max(ff + ki * lead * self.b.dt, -ff_max), ff_max)
+        return ff
+
+    def move(self, joint, goal, cap, speed=None, timeout_s=None):
+        """Slowly to `goal`, pushing at most `cap` (stiffness within max_kp plus the ramped feedforward), then hold
+        there. Aborts if the joint stops following (no progress for NO_PROGRESS_S while the target leads)."""
         speed = speed or self.speed
-        kp = cap / LAG_CONTACT
+        kp, ki, ff_max = self.push_gains(joint, max(cap, 3.0))
+        st = self.b.read()
+        q = st[joint].q
+        target, ff = q, 0.0
+        step = speed * self.b.dt
+        direction = 1.0 if goal >= q else -1.0
+        last_q, still, at_target, elapsed = q, 0.0, 0.0, 0.0
+        budget = abs(goal - q) / speed + MOVE_SLACK_S
+        settle = int(0.5 / self.b.dt)
+        while True:
+            if abs(goal - target) > 1e-9:
+                target += max(-step, min(step, goal - target))
+            ff = self._drive(joint, direction, target, q, ff, ki, ff_max, kp)
+            st = self._step(joint, target, kp, direction * ff)
+            self._check(st, joint, max(cap, 3.0) / 0.87)
+            q = st[joint].q
+            elapsed += self.b.dt
+            if abs(q - last_q) > 1.0 * DEG:
+                last_q, still = q, 0.0
+            else:
+                still += self.b.dt
+            if abs(goal - target) <= 1e-9:
+                at_target += self.b.dt
+                if abs(goal - q) < 1.0 * DEG:
+                    settle -= 1
+                    if settle <= 0:
+                        break
+                elif at_target > SETTLE_S:
+                    if abs(goal - q) <= MOVE_TOL:
+                        break                                     # held a little off (friction): close enough
+                    raise SearchAborted('%s did not reach %.1f deg (stopped at %.1f): blocked, or friction / gravity '
+                                        'beyond the %.1f Nm push' % (joint, goal / DEG, q / DEG, max(cap, 3.0)))
+            elif still > NO_PROGRESS_S:
+                raise SearchAborted('%s stopped following its move at %.1f deg (goal %.1f): blocked, or the push '
+                                    'cannot overcome friction / gravity under the %.1f Nm cap' % (
+                                        joint, q / DEG, goal / DEG, max(cap, 3.0)))
+            if elapsed > budget:
+                raise SearchAborted('%s move to %.1f deg took longer than %.0f s' % (joint, goal / DEG, budget))
+        self.hold[joint] = goal
+        self.ff[joint] = direction * ff
+        return q
+
+    def jog_check(self, joint, cap, amount=JOG):
+        """A small commanded move that /joint_states must show, the right way, before any search: commands that are
+        not applied (or a flipped direction) look exactly like a hold. Tries + then - (a stop may be on one side)."""
         st = self.b.read()
         q0 = st[joint].q
-        target = q0
+        kp, ki, ff_max = self.push_gains(joint, max(cap, 3.0))
+        for direction in (+1.0, -1.0):
+            target, ff, q, best = q0, 0.0, q0, 0.0
+            for _ in range(int(JOG_TIMEOUT_S / self.b.dt)):
+                if direction * (q0 + direction * amount - target) > 0:
+                    target += direction * min(self.speed * self.b.dt, direction * (q0 + direction * amount - target))
+                ff = self._drive(joint, direction, target, q, ff, ki, ff_max, kp)
+                st = self._step(joint, target, kp, direction * ff)
+                self._check(st, joint, max(cap, 3.0) / 0.87)
+                q = st[joint].q
+                best = max(best, direction * (q - q0))
+                if direction * (q - q0) < -JOG_SEEN:
+                    self.move(joint, q0, cap)
+                    raise SearchAborted('%s moved %.2f deg for a %+.1f deg command: its direction is flipped'
+                                        % (joint, (q - q0) / DEG, direction * amount / DEG))
+                if best >= JOG_SEEN:
+                    break
+            self.move(joint, q0, cap)
+            if best >= JOG_SEEN:
+                return direction * best
+        raise SearchAborted('%s did not move for a +/-%.1f deg command (pushing up to %.1f Nm): the commands are not '
+                            'reaching the drive (controller, kp clamp) or friction is above the cap'
+                            % (joint, amount / DEG, max(cap, 3.0)))
+
+    def approach(self, joint, direction, limit, cap, speed=None):
+        """Toward `limit` until contact; returns the contact angle. Raises SearchAborted at the limit, or when the
+        joint stops progressing while the push is still below the cap (commands not applied, kp clamp)."""
+        speed = speed or self.speed
+        kp, ki, ff_max = self.push_gains(joint, cap)
+        st = self.b.read()
+        q0 = st[joint].q
+        q = q0
+        target, ff = q0, 0.0
         step = speed * self.b.dt
         n = 0
+        last_q, still, elapsed = q0, 0.0, 0.0
+        budget = abs(limit - q0) / speed + APPROACH_SLACK_S
         while True:
-            q = st[joint].q
+            elapsed += self.b.dt
+            if elapsed > budget:
+                raise SearchAborted('%s search toward %.1f deg took longer than %.0f s' % (joint, limit / DEG, budget))
             if direction * (limit - target) > 0:
                 target += direction * min(step, direction * (limit - target))
             if direction * (target - q) > LAG_CONTACT:                         # never more than LAG_CONTACT ahead:
                 target = q + direction * LAG_CONTACT                           # the push on a stop is at most the cap
-            st = self._step(joint, target, kp)
+            if direction * (q - target) > 0:                                   # ahead (friction broke): no pull-back
+                target = q
+            ff = self._drive(joint, direction, target, q, ff, ki, ff_max, kp)
+            st = self._step(joint, target, kp, direction * ff)
             self._check(st, joint, cap)
             s = st[joint]
+            q = s.q
             if direction * (s.q - q0) < -3.0 * DEG:
                 raise SearchAborted('%s moved %.1f deg the wrong way: its direction is flipped, or something pulls '
                                     'it' % (joint, (s.q - q0) / DEG))
-            if (direction * (target - s.q) > 0.8 * LAG_CONTACT and abs(s.qd) < STALL_RAD_S
-                    and direction * s.tau >= 0.85 * cap):
+            pushing = direction * s.tau >= 0.85 * cap
+            if direction * (target - s.q) > 0.8 * LAG_CONTACT and abs(s.qd) < STALL_RAD_S and pushing:
                 n += 1
                 if n >= CONTACT_CYCLES:
                     return float(s.q)
             else:
                 n = 0
+            if direction * (s.q - last_q) > 1.0 * DEG:
+                last_q, still = s.q, 0.0
+            else:
+                still += self.b.dt
+            if still > NO_PROGRESS_S and not pushing:
+                raise SearchAborted('%s moved less than 1 deg in %.0f s with the push at %.1f of %.1f Nm: the commands '
+                                    'are not reaching the drive, or the controller clamps them (max_kp %s, '
+                                    'max_command %s)' % (joint, NO_PROGRESS_S, direction * s.tau, cap,
+                                                         self.max_kp.get(joint, '-'), self.max_ff.get(joint, '-')))
             if direction * (limit - target) <= 0 and direction * (target - s.q) < 0.5 * DEG:
                 raise SearchAborted('%s reached its travel limit (%.1f deg from where the search started) with no '
                                     'stop: a missed stop or a flipped direction' % (joint, (limit - q0) / DEG))
@@ -205,6 +335,8 @@ class Searcher:
                 raise SearchAborted('%s: %s' % (joint, end['why']))
         if confirm is not None:
             confirm(joint, lo, hi)
+        moved = self.jog_check(joint, min(lo['cap'], hi['cap']))
+        self.log('  %s: jog check moved %+.2f deg as commanded' % (joint, moved / DEG))
         if kind in GRAVITY_REFERENCED:
             # hanging is ~0: the lower stop should be |lower| away (within HANG_TOL); not later than that
             first_limit = start + (lo['stop'] - HANG_TOL)
