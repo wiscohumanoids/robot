@@ -314,3 +314,30 @@ def test_startup_waits_for_the_status_words():
     b = _backend({'t': 1000.0}, [])                            # nothing at all: the launch is not running
     with pytest.raises(BusError, match='no /joint_states'):
         b._wait_feedback(2.0)
+
+
+def test_rclpy_init_keeps_ctrl_c_for_the_tool(monkeypatch):
+    """rclpy's own SIGINT handler shut the context down before the tools' Ctrl-C handling could bring the leg back
+    ("publisher's context is invalid", the Pi 2026-12-18): RosBackend inits rclpy with its signal handlers off."""
+    import types
+    from wisco_ethercat_ros2_hw.leg_rom import init_rclpy
+    calls = []
+    signals = types.ModuleType('rclpy.signals')
+    signals.SignalHandlerOptions = types.SimpleNamespace(NO='NO', ALL='ALL')
+    rclpy = types.ModuleType('rclpy')
+    rclpy.ok = lambda: bool(calls)
+    rclpy.init = lambda **kw: calls.append(kw)
+    rclpy.signals = signals
+    monkeypatch.setitem(sys.modules, 'rclpy', rclpy)
+    monkeypatch.setitem(sys.modules, 'rclpy.signals', signals)
+    init_rclpy(rclpy)
+    init_rclpy(rclpy)                                            # already up: left alone
+    assert calls == [{'signal_handler_options': 'NO'}]
+
+    old = types.ModuleType('rclpy.signals')                      # an rclpy without the option
+    old.uninstall_signal_handlers = lambda: calls.append('uninstalled')
+    rclpy.init = lambda: calls.append('init')
+    calls.clear()
+    monkeypatch.setitem(sys.modules, 'rclpy.signals', old)
+    init_rclpy(rclpy)
+    assert calls == ['init', 'uninstalled']

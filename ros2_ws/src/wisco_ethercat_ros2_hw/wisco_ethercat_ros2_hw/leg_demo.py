@@ -71,8 +71,9 @@ def _ready(backend, calib, side, lift_deg):
     st = backend.read()
     off = [m for m, s in st.items() if s.fault or not s.enabled]
     if off:
-        raise DemoRefused('%s not enabled (or faulted): start legs.launch.py with enable_motion:=true'
-                          % ', '.join(off))
+        from .leg_rom import NOT_ENABLED_HELP
+        raise DemoRefused('%s not enabled (or faulted): start legs.launch.py with enable_motion:=true (%s)'
+                          % (', '.join(off), NOT_ENABLED_HELP))
     problems = window_problems(st, calib)
     if problems:
         raise DemoRefused('not commanding anything: ' + '; '.join(problems))
@@ -118,7 +119,11 @@ def run_demo(backend, searcher, side, calib, cap_nm, lift_deg=12.0, hold_s=3.0, 
         log('returning %s ...' % joint)
         searcher.move(joint, start[joint], cap_nm)
     finally:
-        stuck = searcher.return_all(start, [joint], cap=cap_nm, log=log)
+        try:
+            stuck = searcher.return_all(start, [joint], cap=cap_nm, log=log)
+        except KeyboardInterrupt:                       # a second Ctrl-C: stop commanding now (damped)
+            backend.release()
+            raise
         if stuck:                                       # still holding the last command (CommandKeeper)
             ask('\n%s is NOT back where it started; the last command is still held. Support the leg, then press '
                 'Enter to stop commanding (the controller then damps it): ' % joint)

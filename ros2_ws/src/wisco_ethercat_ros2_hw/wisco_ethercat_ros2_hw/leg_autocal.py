@@ -56,6 +56,8 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import yaml
 
+from .leg_rom import NOT_ENABLED_HELP, STILL_ENABLED_HELP
+
 DEG = math.pi / 180.0
 FEEDBACK_STAGES = ('preflight', 'directions', 'stops_reference', 'pose_zero', 'reload', 'ankle_directions',
                    'passive_rom', 'knee_stops')
@@ -151,7 +153,8 @@ def check_direction(spec, backend, joint, ask=input, log=print, words=None, sett
     when it went the other way (a flipped `direction`)."""
     q0, st = joint_angles(spec, backend, joint)
     if any(s.enabled for s in st.values()):
-        raise StageFailed('a drive is enabled: the direction check is by hand, with the drives disabled')
+        raise StageFailed('a drive is enabled: the direction check is by hand, with the drives disabled (%s)'
+                          % STILL_ENABLED_HELP)
     ask('%s: %s by about %.0f deg, hold it there, then press Enter ' % (joint, words or motion_words(joint), MOVE_DEG))
     if settle:
         settle()
@@ -180,7 +183,8 @@ def preflight(spec, backend, motors):
         raise StageFailed('no /joint_states for %s: is legs.launch.py side:=... running?' % ', '.join(missing))
     on = [m for m in motors if st[m].enabled]
     if on:
-        raise StageFailed('%s enabled: start the feedback stages with enable_motion false' % ', '.join(on))
+        raise StageFailed('%s enabled: start the feedback stages with enable_motion false (%s)'
+                          % (', '.join(on), STILL_ENABLED_HELP))
     if all(st[m].q == 0.0 for m in motors):
         raise StageFailed('every position reads exactly 0: the drives are not reporting (check the master number)')
     faults = [m for m in motors if st[m].fault]
@@ -217,7 +221,7 @@ def stage_hold(spec, backend, seconds=3.0, kp=10.0, kd=0.5, max_lag_deg=3.0):
         if bad:
             backend.release()
             raise StageFailed('%s not enabled (or faulted) during the hold: is the launch running with '
-                              'enable_motion:=true?' % ', '.join(bad))
+                              'enable_motion:=true? (%s)' % (', '.join(bad), NOT_ENABLED_HELP))
         worst = max(worst, max(abs(st[m].q - target[m]) for m in target))
     backend.release()
     if worst > max_lag_deg * DEG:
@@ -582,6 +586,10 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     % ', '.join(stuck))
             else:
                 backend.release()            # hanging: damped is safe
+        except KeyboardInterrupt:            # a second Ctrl-C during the return: stop commanding now (damped)
+            backend.release()
+            status += '; return interrupted by a second Ctrl-C (released, damped)'
+            log('second Ctrl-C: stopped commanding; the controller damps the leg')
         except Exception as e:  # noqa: BLE001
             log('could not bring the leg back (%s): the last command is still held; support the leg' % e)
     summary = 'leg_autocal %s leg: %s. Stages done: %s.' % (side, status, ', '.join(done) or 'none')

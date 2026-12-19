@@ -284,6 +284,16 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
 - **Directions are all +1** until Phase 2 checks the signs.
 - **Ankle motor ranges** in `urdf/legs.ros2_control.xacro` are the linkage's motor angles over the URDF ankle box,
   plus a margin. The real actuator stops are found in Phase 3/4.
+- **Drive state across launch restarts** (the Pi, 2026-12-18, cause not known yet):
+  - A feedback launch started right after a powered one left all six drives in operation enabled (0x0237) for 20+ s.
+    Started with no launch running before it, the same feedback launch keeps them at 0x0250, as it should.
+  - The first powered launch after a feedback launch twice left every drive at switch-on-disabled (0x0250). A second
+    powered launch enabled them.
+  - Workaround: stop the launch and wait about 3 s before starting the next one. Restart a powered launch once if the
+    drives stay at 0x0250. The tools refuse either state with this advice.
+  - Both launches write control word 0 every cycle (feedback), or step it 0x06 -> 0x07 -> 0x0F (powered), once the
+    slave reports OP. So the open question is whether the drives are really in OP and taking the RxPDO in those
+    cases. Read `ethercat slaves -m N` and the launch log's `STATE:` / `operational` lines while it happens.
 - **Stopping on bus loss** means the hardware deactivates: the masters stop sending frames, and every drive on both
   lines faults through its SM watchdog (100 ms, guessed) and drops torque. The legs go limp, so they must hang on the
   gantry until a hold-on-loss behaviour is decided.

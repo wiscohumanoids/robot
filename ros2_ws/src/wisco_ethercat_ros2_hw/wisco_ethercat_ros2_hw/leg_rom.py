@@ -492,6 +492,36 @@ class CommandKeeper:
         self._alive = False
 
 
+# What to do when the drives are in the wrong state for the launch that is running (the Pi, 2026-12-18; the cause is
+# not known yet: the drive state across launch restarts).
+STILL_ENABLED_HELP = ('drives can stay in operation enabled when a feedback launch starts right after a powered one: '
+                      'stop the launch, wait 3 s for the drives to drop out of it, then start the feedback launch again')
+NOT_ENABLED_HELP = ('if legs.launch.py is already running with enable_motion:=true, the first powered launch after a '
+                    'feedback launch can leave every drive at switch-on-disabled (0x0250): stop it, wait 3 s, start it '
+                    'again')
+
+
+def init_rclpy(rclpy):
+    """rclpy.init WITHOUT rclpy's SIGINT handler. Its handler shuts the context down on Ctrl-C before the tool's
+    KeyboardInterrupt handling runs, so the promised "Ctrl-C: back to where it hung, then release" died on "publisher's
+    context is invalid" and only the controller's timeout damped the posed leg (the Pi, 2026-12-18). With Python's own
+    handler Ctrl-C is a KeyboardInterrupt in the main thread, the context stays up, the CommandKeeper keeps holding the
+    last command and return_all can drive the leg back."""
+    if rclpy.ok():
+        return
+    try:
+        from rclpy.signals import SignalHandlerOptions
+    except ImportError:              # an rclpy older than the option: init, then take its handlers out again
+        rclpy.init()
+        try:
+            from rclpy.signals import uninstall_signal_handlers
+            uninstall_signal_handlers()
+        except ImportError:
+            pass
+        return
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+
+
 class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the legs launch
     """legs.launch.py: /joint_states (motors), /dynamic_joint_states (status_word), /mit_controller/commands.
     motors: read only these (one leg); commands need all of the table's."""
@@ -503,8 +533,7 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         from control_msgs.msg import DynamicJointState
         from sensor_msgs.msg import JointState
         from std_msgs.msg import Float64MultiArray
-        if not rclpy.ok():
-            rclpy.init()
+        init_rclpy(rclpy)
         self._rclpy = rclpy
         self.node = rclpy.create_node('leg_rom_%d' % (time.monotonic_ns() % 100000))
         self.spec, self.dt = spec, 1.0 / rate_hz
@@ -626,7 +655,8 @@ def run_passive(backend: Backend, spec: LegSpec, done, *, progress=None):
         enabled = [m for m, s in states.items() if s.enabled]
         if enabled:
             raise RuntimeError('passive ROM needs every drive disabled, but %s %s enabled: restart legs.launch.py '
-                               'without enable_motion' % (', '.join(enabled), 'is' if len(enabled) == 1 else 'are'))
+                               'without enable_motion (%s)' % (', '.join(enabled), 'is' if len(enabled) == 1 else 'are',
+                                                               STILL_ENABLED_HELP))
         rec.update({m: s.q for m, s in states.items()}, t=time.monotonic() - t0)
         if progress:
             progress(rec)
