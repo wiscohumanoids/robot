@@ -220,3 +220,80 @@ def test_ros_command_message_with_rclpy_array_data():
         m = Msg()
         m.data += [1.0]
     assert mit_command_data(['a'], {'a': 1}, {'a': 2}, {'a': 3}) == [1.0, 0.0, 0.0, 2.0, 3.0]
+
+
+class _Stamp:
+    def __init__(self, t):
+        self.sec, self.nanosec = int(t), int(round((t - int(t)) * 1e9))
+
+
+class _JS:
+    def __init__(self, t, q=0.1):
+        self.header = type('H', (), {'stamp': _Stamp(t)})()
+        self.name, self.position, self.velocity, self.effort = ['right_knee'], [q], [0.0], [0.5]
+
+
+class _DJS:
+    def __init__(self):
+        iv = type('IV', (), {'interface_names': ['status_word'], 'values': [0x0237]})()
+        self.joint_names, self.interface_values = ['right_knee'], [iv]
+
+
+def _backend(clock, queue, arrivals=None):
+    """A RosBackend with its ROS plumbing replaced: spin_once(timeout) runs ONE queued callback (as rclpy does), and a
+    spin with a timeout lets time pass (and `arrivals` publish)."""
+    from wisco_ethercat_ros2_hw.leg_rom import RosBackend
+    b = object.__new__(RosBackend)
+    b.order, b.state, b.status, b.stamp, b._seen = ['right_knee'], {}, {}, 0.0, 0
+    b._now = lambda: clock['t']
+
+    def spin(timeout):
+        if timeout > 0:
+            clock['t'] += timeout
+            for t_pub, msg in list(arrivals or []):
+                if t_pub <= clock['t']:
+                    arrivals.remove((t_pub, msg))
+                    queue.append(msg)
+        if queue:
+            msg = queue.pop(0)
+            (b._js if isinstance(msg, _JS) else b._djs)(msg)
+    b._spin = spin
+    return b
+
+
+def test_read_drains_the_backlog_after_a_blocking_prompt():
+    """After a prompt both subscriptions have queued messages; the old single spin_once could run only a
+    /dynamic_joint_states callback and report /joint_states stale (the Pi, 2026-12-18)."""
+    clock = {'t': 1000.0}
+    queue = []
+    b = _backend(clock, queue)
+    queue.append(_JS(999.99, q=0.1))
+    b.read()                                                    # before the prompt
+    clock['t'] += 6.1                                           # the operator reads, types YES
+    queue += [_DJS() for _ in range(10)] + [_JS(clock['t'] - 0.01 * k, q=0.2) for k in range(10, 0, -1)]
+    st = b.read()
+    assert st['right_knee'].q == pytest.approx(0.2) and st['right_knee'].status_word == 0x0237 and not queue
+
+
+def test_read_still_fails_on_a_dead_feed():
+    """A backlog of OLD messages (the bus died during the prompt) must not look fresh: staleness is by header stamp."""
+    from wisco_ethercat_ros2_hw.leg_rom import BusError
+    clock = {'t': 1000.0}
+    queue = [_JS(1000.0)]
+    b = _backend(clock, queue)
+    b.read()
+    clock['t'] += 6.0
+    queue += [_DJS() for _ in range(5)] + [_JS(1000.0 + 0.01 * k) for k in range(10)]   # all from before the gap
+    with pytest.raises(BusError, match='stale'):
+        b.read()
+
+
+def test_read_waits_briefly_for_a_fresh_message():
+    clock = {'t': 1000.0}
+    queue = [_JS(1000.0)]
+    arrivals = []
+    b = _backend(clock, queue, arrivals)
+    b.read()
+    clock['t'] += 2.0
+    arrivals.append((clock['t'] + 0.1, _JS(clock['t'] + 0.1, q=0.3)))     # the next one is 100 ms away
+    assert b.read()['right_knee'].q == pytest.approx(0.3)

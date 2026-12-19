@@ -419,33 +419,51 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         self.node = rclpy.create_node('leg_rom_%d' % (time.monotonic_ns() % 100000))
         self.spec, self.dt = spec, 1.0 / rate_hz
         self.order = list(motors or spec.motors)          # the controller's joint order = the table's
-        self.state, self.status, self.stamp = {}, {}, 0.0
+        self.state, self.status, self.stamp, self._seen = {}, {}, 0.0, 0
+        self._now = lambda: self.node.get_clock().now().nanoseconds * 1e-9      # ROS time, as the headers carry
+        self._spin = lambda timeout: rclpy.spin_once(self.node, timeout_sec=timeout)
         self._Float64MultiArray = Float64MultiArray
         self.node.create_subscription(JointState, '/joint_states', self._js, 10)
         self.node.create_subscription(DynamicJointState, '/dynamic_joint_states', self._djs, 10)
         self.pub = self.node.create_publisher(Float64MultiArray, '/mit_controller/commands', 10)
         deadline = time.monotonic() + 5.0
         while not all(m in self.state for m in self.order):
-            rclpy.spin_once(self.node, timeout_sec=0.1)
+            self._spin(0.1)
             if time.monotonic() > deadline:
                 missing = [m for m in self.order if m not in self.state]
                 raise BusError('no /joint_states for %s: is legs.launch.py running?' % ', '.join(missing))
 
     def _js(self, msg):
-        self.stamp = time.monotonic()
+        # the message's own time: draining a backlog of old messages must not look fresh
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.stamp = t if t > 0 else self._now()
+        self._seen += 1
         for i, n in enumerate(msg.name):
             self.state[n] = (msg.position[i], msg.velocity[i] if msg.velocity else 0.0,
                              msg.effort[i] if msg.effort else 0.0)
 
     def _djs(self, msg):
+        self._seen += 1
         for n, iv in zip(msg.joint_names, msg.interface_values):
             if 'status_word' in iv.interface_names:
                 self.status[n] = int(iv.values[iv.interface_names.index('status_word')])
 
+    STALE_S = 0.5            # /joint_states older than this (by its header stamp) is a dead feed
+    FRESH_WAIT_S = 0.3       # after draining, how long to wait for a fresh message before calling it stale
+
     def read(self):
-        self._rclpy.spin_once(self.node, timeout_sec=0.0)
-        if time.monotonic() - self.stamp > 0.5:
-            raise BusError('/joint_states stale for %.1f s' % (time.monotonic() - self.stamp))
+        # Drain everything queued: after the caller blocked (an input() prompt) both subscriptions hold a backlog, and
+        # one spin_once may run a /dynamic_joint_states callback and leave /joint_states unread (the Pi, 2026-12-18).
+        for _ in range(200):
+            before = self._seen
+            self._spin(0.0)
+            if self._seen == before:
+                break
+        end = time.monotonic() + self.FRESH_WAIT_S
+        while self._now() - self.stamp > self.STALE_S and time.monotonic() < end:
+            self._spin(0.02)
+        if self._now() - self.stamp > self.STALE_S:
+            raise BusError('/joint_states stale for %.1f s' % (self._now() - self.stamp))
         return {m: MotorState(*self.state[m], status_word=self.status.get(m, 0)) for m in self.order}
 
     def command(self, targets, kp, kd):
@@ -462,7 +480,7 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
     def wait(self):
         end = time.monotonic() + self.dt
         while time.monotonic() < end:
-            self._rclpy.spin_once(self.node, timeout_sec=max(0.0, end - time.monotonic()))
+            self._spin(max(0.0, end - time.monotonic()))
 
 
 # --------------------------------------------------------------------------- passive sweep
