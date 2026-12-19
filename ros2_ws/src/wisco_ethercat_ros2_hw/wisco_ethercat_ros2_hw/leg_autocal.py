@@ -299,6 +299,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     paths = write_outputs(spec, 'passive', report, mism, {'mode': 'passive', 'joints': rec.joint},
                                           data_dir=args.data_dir, log_entry=False)
                     results[stage] = {'mismatches': len(mism), 'data': paths['data']}
+                    save_state('passive_rom', {'calibration': calib,
+                                               'ranges': {j: [float(v) for v in rec.joint[j]] for j in only}})
                 elif stage == 'knee_stops':
                     from . import leg_zero_refine as zr
                     knee = '%s_knee' % side
@@ -358,17 +360,24 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                         current = (yaml.safe_load(open(calib)) or {}).get('zero_offsets_rad') or {}
                     grav = (state.get('zero_refine') or {})
                     stops = state.get('knee_stops')
-                    for key, rec in (('zero_refine', grav), ('knee_stops', stops)):
+                    rom_state = state.get('passive_rom') or {}
+                    for key, rec in (('zero_refine', grav), ('knee_stops', stops), ('passive_rom', rom_state)):
                         if rec and rec.get('calibration') != calib:
                             raise StageFailed('%s was measured with %s, but the launch now runs %s: measure it again'
                                               % (key, rec.get('calibration'), calib))
                     fits = grav.get('fits') or {}
-                    refinements = {}
-                    for j in ('hip_pitch', 'hip_roll', 'knee'):
+                    refs = {m: (table.stop_reference(m, 'lower'), table.stop_reference(m, 'upper'))
+                            for m in table.single_joints(side)}
+                    rom = zr.rom_estimates({j: tuple(v) for j, v in (rom_state.get('ranges') or {}).items()}, refs)
+                    refinements, candidates = {}, {}
+                    for j in ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee'):
                         name = '%s_%s' % (side, j)
-                        if name in fits or (j == 'knee' and stops):
-                            refinements[name] = zr.choose(name, fits.get(name), stops if j == 'knee' else None)
-                    rows = zr.proposal_rows({m: current.get(m, 0.0) for m in motors}, refinements)
+                        cand = {'stops': stops if j == 'knee' else None, 'rom': rom.get(name),
+                                'gravity': fits.get(name)}
+                        if any(v is not None for v in cand.values()):
+                            refinements[name] = zr.choose(name, cand['gravity'], cand['stops'], cand['rom'])
+                            candidates[name] = cand
+                    rows = zr.proposal_rows({m: current.get(m, 0.0) for m in motors}, refinements, candidates)
                     log(zr.proposal_text(rows))
                     results[stage] = rows
                     ans = ask('Type YES to write the refined zeros as a new calibration version (anything else '

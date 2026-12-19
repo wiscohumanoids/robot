@@ -18,8 +18,12 @@ cable drag) lands in delta: 0.1 Nm is ~0.2 deg on the hips (~26 Nm/rad near hang
 wide sweep (curvature, +/-15 deg or more). An error in the CAD COM direction also lands in delta (1 mm at a 0.3 m lever
 is 0.2 deg). Hip yaw has no gravity signal: it keeps its pose zero.
 
-Two-stop knee (drives disabled): the knee seated on both hard stops. delta = mean(measured) - mean(CAD stop angles),
-and measured range - CAD range is the check on the CAD stop angles themselves.
+Two stops (drives disabled): a joint at both of its hard stops, either seated on purpose (the knee, `knee_stops`) or
+the endpoints of the passive ROM sweep. Each stop alone gives an estimate (measured - stop angle); delta is their
+mean, which interpolates between the table's stop angles (stop_reference_deg) rather than taking the midpoint of the
+range, so an asymmetric range (knee -5..160) is right. The two single-stop estimates disagree by exactly measured span
+- design span: that checks the stop angles themselves, and a short span (a stop not reached: hip pitch / yaw on the
+gantry) keeps the estimate out of the proposal.
 """
 
 from __future__ import annotations
@@ -108,43 +112,82 @@ def fit_chain(model, side, poses, rows, joints=REFINE_JOINTS, fit_bias=False):
 
 
 def two_stop_zero(lower_meas, upper_meas, lower_cad, upper_cad):
-    """Zero error from both hard stops (rad): matches the midpoints; the ranges check the CAD stop angles."""
-    delta = 0.5 * (lower_meas + upper_meas) - 0.5 * (lower_cad + upper_cad)
-    range_err = (upper_meas - lower_meas) - (upper_cad - lower_cad)
-    return {'delta_rad': float(delta), 'range_measured_deg': (upper_meas - lower_meas) / DEG,
-            'range_cad_deg': (upper_cad - lower_cad) / DEG, 'range_error_deg': range_err / DEG,
-            'range_ok': abs(range_err) <= RANGE_TOL_DEG * DEG}
+    """Zero error from both hard stops (rad): the mean of the two single-stop estimates (= interpolation between the
+    stop angles); their disagreement = measured span - design span checks the stop angles."""
+    lower_est, upper_est = lower_meas - lower_cad, upper_meas - upper_cad
+    delta = 0.5 * (lower_est + upper_est)
+    range_err = upper_est - lower_est
+    return {'delta_rad': float(delta), 'lower_estimate_deg': float(lower_est / DEG),
+            'upper_estimate_deg': float(upper_est / DEG), 'disagreement_deg': float(range_err / DEG),
+            'range_measured_deg': float((upper_meas - lower_meas) / DEG),
+            'range_cad_deg': float((upper_cad - lower_cad) / DEG), 'range_error_deg': float(range_err / DEG),
+            'range_ok': bool(abs(range_err) <= RANGE_TOL_DEG * DEG)}
 
 
-def choose(joint, gravity=None, stops=None):
-    """The refinement to propose for one joint: (delta_rad, source, note). Knee: the two stops when their range agrees
-    with CAD (independent of the COM model), else gravity."""
-    if stops is not None and stops.get('range_ok'):
-        note = ''
-        if gravity is not None and abs(gravity['delta_rad'] - stops['delta_rad']) > FLAG_DEG * DEG:
-            note = 'gravity says %+.2f deg' % (gravity['delta_rad'] / DEG)
-        return stops['delta_rad'], 'two stops', note
-    if gravity is not None:
-        note = '' if stops is None else 'stop range off CAD by %.1f deg: stops not used' % stops['range_error_deg']
-        return gravity['delta_rad'], 'gravity', note
-    return 0.0, 'pose', 'no refinement measured'
+SOURCES = (('stops', 'two stops'), ('rom', 'ROM ends'), ('gravity', 'gravity'))
 
 
-def proposal_rows(current_zeros, refinements):
-    """Per joint: pose (current) zero, refined zero, delta, flag. refinements: {joint: (delta, source, note)}."""
+def choose(joint, gravity=None, stops=None, rom=None):
+    """The refinement to propose for one joint: (delta_rad, source, note). In order: the stops seated on purpose, the
+    passive ROM endpoints (both only when their span matches the design span, i.e. both stops were reached; they do
+    not depend on the COM model), then the gravity zero-crossing, else the pose. The note lists any other estimate
+    that differs by more than FLAG_DEG, and stop estimates left out because their span is off."""
+    cands = {'stops': stops, 'rom': rom, 'gravity': gravity}
+    usable = [(k, label) for k, label in SOURCES if cands[k] is not None and (k == 'gravity' or cands[k]['range_ok'])]
+    notes = ['%s span %+.1f deg off the design: not used' % (label, cands[k]['range_error_deg'])
+             for k, label in SOURCES if k != 'gravity' and cands[k] is not None and not cands[k]['range_ok']]
+    if not usable:
+        return 0.0, 'pose', '; '.join(notes) or 'no refinement measured'
+    k, label = usable[0]
+    delta = cands[k]['delta_rad']
+    for k2, label2 in usable[1:]:
+        if abs(cands[k2]['delta_rad'] - delta) > FLAG_DEG * DEG:
+            notes.append('%s says %+.2f deg' % (label2, cands[k2]['delta_rad'] / DEG))
+    return delta, label, '; '.join(notes)
+
+
+def rom_estimates(rom_ranges, stop_refs):
+    """{joint: two_stop_zero} from passive-ROM endpoints {joint: (min, max)} (rad) and the table's stop angles
+    {joint: (lower, upper)} (rad), for every joint that has both."""
+    out = {}
+    for joint, (lo, hi) in (rom_ranges or {}).items():
+        if joint in stop_refs and math.isfinite(lo) and math.isfinite(hi) and hi > lo:
+            out[joint] = two_stop_zero(lo, hi, *stop_refs[joint])
+    return out
+
+
+def proposal_rows(current_zeros, refinements, candidates=None):
+    """Per joint: current zero, refined zero, delta, flag, and every estimate measured (candidates: {joint: {'stops' |
+    'rom' | 'gravity': result}}). refinements: {joint: (delta, source, note)}."""
     rows = []
     for joint in sorted(current_zeros):
         z = float(current_zeros[joint])
         delta, source, note = refinements.get(joint, (0.0, 'pose', 'not refinable (no gravity signal)'))
-        rows.append({'joint': joint, 'pose_zero_deg': z / DEG, 'refined_zero_deg': (z + delta) / DEG,
-                     'delta_deg': delta / DEG, 'source': source, 'flag': abs(delta) > FLAG_DEG * DEG, 'note': note})
+        row = {'joint': joint, 'pose_zero_deg': z / DEG, 'refined_zero_deg': (z + delta) / DEG,
+               'delta_deg': delta / DEG, 'source': source, 'flag': abs(delta) > FLAG_DEG * DEG, 'note': note}
+        for key, res in ((candidates or {}).get(joint) or {}).items():
+            if res is None:
+                continue
+            row[key + '_delta_deg'] = res['delta_rad'] / DEG
+            if 'lower_estimate_deg' in res:
+                row[key + '_ends_deg'] = [res['lower_estimate_deg'], res['upper_estimate_deg']]
+                row[key + '_span_deg'] = [res['range_measured_deg'], res['range_cad_deg']]
+        rows.append(row)
     return rows
 
 
 def proposal_text(rows):
-    out = ['%-22s %12s %12s %9s  %-10s %s' % ('joint', 'pose zero', 'refined', 'delta', 'source', '')]
+    out = ['%-22s %12s %12s %9s  %-10s %s' % ('joint', 'zero now', 'refined', 'delta', 'source', '')]
     for r in rows:
         out.append('%-22s %+12.3f %+12.3f %+9.3f  %-10s %s%s' % (
             r['joint'], r['pose_zero_deg'], r['refined_zero_deg'], r['delta_deg'], r['source'],
             '> 0.5 deg  ' if r['flag'] else '', r['note']))
+        for key, label in SOURCES:
+            if key + '_ends_deg' in r:
+                lo, hi = r[key + '_ends_deg']
+                meas, cad = r[key + '_span_deg']
+                out.append('%24s %-9s from the lower stop %+.2f, from the upper %+.2f (disagree %.2f); span %.1f vs '
+                           'table %.1f deg' % ('', label + ':', lo, hi, hi - lo, meas, cad))
+            elif key + '_delta_deg' in r:
+                out.append('%24s %-9s %+.2f deg' % ('', label + ':', r[key + '_delta_deg']))
     return '\n'.join(out)

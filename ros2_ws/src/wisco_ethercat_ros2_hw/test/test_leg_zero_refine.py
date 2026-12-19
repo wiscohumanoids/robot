@@ -139,3 +139,23 @@ def test_end_to_end_through_the_holds(model):
     rows = zr.proposal_rows({'right_hip_pitch': 2.0}, {'right_hip_pitch': zr.choose('right_hip_pitch',
                                                                                     fits['right_hip_pitch'])})
     assert rows[0]['refined_zero_deg'] == pytest.approx(2.0 / DEG + 1.1, abs=0.05) and rows[0]['flag']
+
+
+def test_rom_endpoints_interpolate_and_report_each_end():
+    refs = {'right_knee': (-5 * DEG, 160 * DEG), 'right_hip_pitch': (-160 * DEG, 160 * DEG)}
+    rom = {'right_knee': (-3.6 * DEG, 161.6 * DEG), 'right_hip_pitch': (-40 * DEG, 50 * DEG)}   # hip: stops not reached
+    est = zr.rom_estimates(rom, refs)
+    k = est['right_knee']
+    assert k['lower_estimate_deg'] == pytest.approx(1.4) and k['upper_estimate_deg'] == pytest.approx(1.6)
+    assert k['delta_rad'] / DEG == pytest.approx(1.5) and k['range_ok']          # interpolated, not the midpoint
+    assert not est['right_hip_pitch']['range_ok']
+    grav = {'delta_rad': 0.3 * DEG}
+    assert zr.choose('right_knee', grav, None, k)[:2] == (pytest.approx(1.5 * DEG), 'ROM ends')
+    d, src, note = zr.choose('right_hip_pitch', grav, None, est['right_hip_pitch'])
+    assert src == 'gravity' and 'ROM ends span' in note
+    stops = {'delta_rad': 1.45 * DEG, 'range_ok': True, 'range_error_deg': 0.2}
+    assert zr.choose('right_knee', grav, stops, k)[1] == 'two stops'           # seated on purpose beats the sweep
+    rows = zr.proposal_rows({'right_knee': 0.0}, {'right_knee': zr.choose('right_knee', grav, None, k)},
+                            {'right_knee': {'rom': k, 'gravity': grav}})
+    text = zr.proposal_text(rows)
+    assert 'from the lower stop +1.40, from the upper +1.60' in text and 'span 165.2 vs table 165.0' in text
