@@ -308,6 +308,19 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
     at its own random phase of the 1 ms cycle on every launch, and the phase of the controller manager's loop is
     random too. A drive whose SYNC0 coincides with its frame's arrival, within the Pi's jitter, may reject the
     outputs and still stay in OP. That would match "random drive per launch, sometimes none".
+  - **Timing data** (four powered launches, 2026-12-18):
+    - The slaves reach OP one at a time, and several of them take 4.4-5.5 s each. The all-good launch had five of
+      six fast (about 0.45 s).
+    - In three of the four launches with a stuck drive, the stuck drive was one of the slow ones. Other slow ones
+      came up fine.
+    - Each drive steps 0x250 -> 0x237 within 10 ms of its OP, as the plugin should.
+    - A step of about 5 s matches IgH's slave configuration as recalled, not yet checked against the source: it
+      waits up to 5 s (EC_DC_SYNC_WAIT_MS) for the slave's DC system-time difference to settle, then warns "did not
+      sync" and starts SYNC0 anyway. SYNC0 started on an unsynced clock may never fire, or fire at the wrong time, so
+      the drive never latches its outputs. That would make a stuck drive a slow one only sometimes.
+    - Decisive check: `dmesg | grep -iE "did not sync|AL status|sync"` after a launch with a stuck drive.
+    - Likely contributor: the Pi is not on a PREEMPT_RT kernel yet (Phase 1), and the master writes its application
+      time into the reference clock every cycle, so cycle jitter disturbs the clock the drives discipline to.
   - **Test:** `legs.launch.py ... dc_sync:=false` runs the ESI's SM-synchron mode (no SYNC0; outputs taken when
     the frame arrives). If ten powered launches in a row all pass the 0x2001 check, make that the legs' default.
     If not, compare each drive's SYNC0 start time (`ethercat reg_read -p K 0x0990 8`) against which drive ignores.
