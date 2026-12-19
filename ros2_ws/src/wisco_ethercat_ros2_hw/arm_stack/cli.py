@@ -555,7 +555,7 @@ def main(argv=None) -> int:
                    help='autocal: maximum travel on each side, degrees (relative default 10, CAD default 3)')
     p.add_argument('--arm', default='arm01', help='joint config name in robots/*/config/ (arm01, bench01) or a path')
     p.add_argument('--serial', default=None, help='bench: serial of the actuator on the rig')
-    p.add_argument('--model', default=None, help='bench: actuator model on the rig (x4_10, x4_36, x6_60)')
+    p.add_argument('--model', default=None, help='bench: actuator model on the rig (x4_10, x4_36, x6_60, x8_150)')
     p.add_argument('--calib-root', default=None, help='calibration store root (default: the arm\'s robots/<robot>/calibration/)')
     p.add_argument('--calib-version', type=int, default=None,
                    help='use this calibration version instead of the newest; a stage that writes builds '

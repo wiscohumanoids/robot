@@ -105,6 +105,9 @@ mechanisms:
     motor_directions:
     - 1
     - 1
+    crank_stops_rad:
+    - null
+    - null
   right_ankle:
     motors:
     - right_ankle_motor_a
@@ -115,6 +118,9 @@ mechanisms:
     motor_directions:
     - 1
     - 1
+    crank_stops_rad:
+    - null
+    - null
 joint_limits_rad:
   left_hip_pitch:
   - -2.79253
@@ -177,3 +183,12 @@ design_range_deg:
   right_knee: *id004
   right_ankle_pitch: *id005
   right_ankle_roll: *id006
+stop_reference_deg:
+  left_hip_pitch: *id001
+  left_hip_roll: *id002
+  left_hip_yaw: *id003
+  left_knee: *id004
+  right_hip_pitch: *id001
+  right_hip_roll: *id002
+  right_hip_yaw: *id003
+  right_knee: *id004

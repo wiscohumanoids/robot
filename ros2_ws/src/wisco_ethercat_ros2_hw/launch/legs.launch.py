@@ -29,12 +29,22 @@ PACKAGE = 'wisco_ethercat_ros2_hw'
 DESCRIPTION = 'wisco_v1_description'
 
 
+def latest_calibration(description_share):
+    """Newest robots/wisco_v1/calibration/legs/<date>_v<N>.yaml (leg_zero writes them), or '' for none. The
+    joint table is resolved through realpath so a symlink install finds the store in the source tree."""
+    from wisco_ethercat_ros2_hw.calibration_files import calibration_versions
+    robot_dir = os.path.dirname(os.path.dirname(os.path.realpath(
+        os.path.join(description_share, 'config', 'legs.yaml'))))
+    files = calibration_versions(os.path.join(robot_dir, 'calibration', 'legs'))
+    return files[-1] if files else ''
+
+
 def leg_defaults(description_share):
     """test_bench.launch.py arguments for the legs."""
     return {
         'description': os.path.join(description_share, 'urdf', 'legs.ros2_control.xacro'),
         'joints_file': os.path.join(description_share, 'config', 'legs.yaml'),
-        'calibration_file': '',     # none yet: Phase 4 of BRINGUP.md writes the first
+        'calibration_file': latest_calibration(description_share),   # newest leg_zero version ('' = none)
         'control_mode': '',         # the table's: mit (mode 5)
         'update_rate': '1000',      # 1 kHz on both lines (legs.yaml buses.*.cycle_us)
         'joint_state_rate': '100',

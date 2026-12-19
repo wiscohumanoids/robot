@@ -141,6 +141,8 @@ install(
     scripts/orin_tester.py
     scripts/drive_telemetry.py
     scripts/leg_rom
+    scripts/leg_zero
+    scripts/leg_gravity
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -230,6 +232,12 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   ament_add_pytest_test(test_leg_rom test/test_leg_rom.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_leg_zero test/test_leg_zero.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_leg_gravity test/test_leg_gravity.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 

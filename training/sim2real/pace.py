@@ -23,7 +23,19 @@ robots/<robot>/model/robot_numbers.yaml (source: the fit file) and rebuild the t
 narrower dynamics randomization around them.
 
 Log (.npz): dt (s), joints (names), q_cmd and q_meas (T, n_joints, rad), kp and kd (n_joints), hold (n_joints),
-segments (k, 3: joint index, start, stop sample).
+segments (k, 3: joint index, start, stop sample); optional law (n_joints: "mode5" or "host_pd"), host_dt (s) and
+tau_max (n_joints, N m).
+
+Host-PD joints (`plan --host-pd REGEX`, default the ankles): Wisco V1's ankles run ParallelLinkageController in
+command_mode torque: the HOST computes the joint-space PD every loop tick (host_dt, 1 kHz on the robot) from the
+measured joint state and sends it as torque (the drives in mode 5 with kp = kd = 0). Those joints are replayed
+stepped, not batched: the position actuator is switched off and, every host tick,
+    tau = clip(kp (q_cmd - q) - kd qdot, +/- tau_max)
+is applied through qfrc_applied, held until the next tick (zero-order hold). For the chirped joint delay_s is the
+loop latency: the torque applied now is the one computed delay_s ago. The sim stays the serial ankle (pitch and roll
+joints); the push rods only enter through tau_max and the gains. Host-PD joints held still while ANOTHER joint is
+chirped are replayed the same way when their segment needs stepping; in mode-5 segments they keep the position
+actuator with the same kp / kd (a held joint barely moves, and it keeps those segments in the fast batched rollout).
 """
 from __future__ import annotations
 
@@ -158,6 +170,9 @@ def replay(models, joints, log, joint_index, candidates, nthread=None):
     """Simulate segment `joint_index` of the log once per candidate parameter dict; returns q (n_cand, T) of the
     chirped joint, encoder bias added. `models` holds one model copy per candidate (modified in place).
     """
+    i = log["segment"][0]
+    if i in host_pd_indices(log):
+        return replay_stepped(models, joints, log, i, candidates)
     from mujoco import rollout
     i, s, e = log["segment"]
     dt = float(log["dt"])
@@ -185,6 +200,55 @@ def replay(models, joints, log, joint_index, candidates, nthread=None):
     qadr = 1 + models[0].jnt_qposadr[joints[i][1]]        # FULLPHYSICS state = [time, qpos, ...]
     lead = int(1.0 / dt)
     return state[:, lead:, qadr] + np.array([p["encoder_bias"] for p in candidates])[:, None]
+
+
+def host_pd_indices(log):
+    """Indices of the joints that run the host PD sent as torque (log 'law'), empty for an all-mode-5 log."""
+    law = log.get("law")
+    return set() if law is None else {k for k, v in enumerate(np.asarray(law).tolist()) if v == "host_pd"}
+
+
+def replay_stepped(models, joints, log, joint_index, candidates):
+    """replay() for a segment whose chirped joint runs the host PD: stepped at host_dt, torque by qfrc_applied."""
+    i, s, e = log["segment"]
+    dt = float(log["dt"])
+    sub = max(1, int(round(dt / float(log.get("host_dt", dt)))))
+    host_dt = dt / sub
+    lead = int(1.0 / dt)
+    q_cmd = log["q_cmd"][s - lead:e]
+    hosts = sorted(host_pd_indices(log))
+    tau_max = np.asarray(log.get("tau_max", np.full(len(joints), np.inf)), float)
+    act_ids = [a for _, _, a in joints]
+    out = []
+    for m, p in zip(models, candidates):
+        m.opt.timestep = host_dt
+        for k, (_, j, a) in enumerate(joints):
+            set_gains(m, a, *((0.0, 0.0) if k in hosts else (log["kp"][k], log["kd"][k])))
+        apply_params(m, joints[i][1], p)
+        d = mujoco.MjData(m)
+        for k, (_, j, _) in enumerate(joints):
+            d.qpos[m.jnt_qposadr[j]] = q_cmd[0, k]
+        mujoco.mj_forward(m, d)
+        lag = int(round(p["delay_s"] / host_dt))
+        fifo = [0.0] * (lag + 1)
+        dofs = {k: m.jnt_dofadr[joints[k][1]] for k in hosts}
+        qadr = {k: m.jnt_qposadr[joints[k][1]] for k in hosts}
+        q_i = m.jnt_qposadr[joints[i][1]]
+        trace = np.empty(len(q_cmd))
+        for t in range(len(q_cmd)):
+            d.ctrl[act_ids] = q_cmd[t]
+            for _ in range(sub):
+                for k in hosts:
+                    tau = log["kp"][k] * (q_cmd[t, k] - d.qpos[qadr[k]]) - log["kd"][k] * d.qvel[dofs[k]]
+                    tau = float(np.clip(tau, -tau_max[k], tau_max[k]))
+                    if k == i:
+                        fifo.append(tau)
+                        tau = fifo.pop(0)
+                    d.qfrc_applied[dofs[k]] = tau
+                mujoco.mj_step(m, d)
+            trace[t] = d.qpos[q_i]
+        out.append(trace[lead:] + p["encoder_bias"])
+    return np.array(out)
 
 
 def measured(log, joint_index):
@@ -266,14 +330,24 @@ def load_log(path):
     return {k: (z[k].tolist() if k == "joints" else z[k]) for k in z.files}
 
 
+def control_law(model, joints, host_pd=None):
+    """Per joint "host_pd" (name matches the regex) or "mode5", and each joint's torque cap (the actuator's
+    forcerange, inf when it has none)."""
+    law = np.array(["host_pd" if host_pd and re.search(host_pd, n) else "mode5" for n, _, _ in joints])
+    tau_max = np.array([float(model.actuator_forcerange[a, 1]) if model.actuator_forcelimited[a] else np.inf
+                        for _, _, a in joints])
+    return law, tau_max
+
+
 def cmd_plan(a):
     """Write the excitation plan for the selected joints."""
     model = fixed_base_model(a.scene)
     joints = actuated_joints(model, a.joints)
     p = plan(model, joints, dt=a.dt, seconds=a.seconds, hold=standing_pose(a.scene, joints))
     kp, kd = zip(*(gains(model, act) for _, _, act in joints))
+    law, tau_max = control_law(model, joints, a.host_pd or None)
     np.savez(a.out, dt=p["dt"], joints=np.array([n for n, _, _ in joints]), q_cmd=p["q_cmd"], hold=p["hold"],
-             segments=p["segments"], kp=np.array(kp), kd=np.array(kd))
+             segments=p["segments"], kp=np.array(kp), kd=np.array(kd), law=law, host_dt=a.host_dt, tau_max=tau_max)
     print(f"{a.out}: {len(joints)} joints, {len(p['q_cmd']) * p['dt']:.0f} s at {1 / p['dt']:.0f} Hz")
 
 
@@ -351,6 +425,9 @@ def main():
     p.add_argument("--joints", help="regex over joint names (default: every actuated joint)")
     p.add_argument("--seconds", type=float, default=12.0)
     p.add_argument("--dt", type=float, default=0.005)
+    p.add_argument("--host-pd", default=r"ankle_(pitch|roll)$",
+                   help="regex: joints that run the host joint-space PD sent as torque ('' = none: all mode 5)")
+    p.add_argument("--host-dt", type=float, default=0.001, help="host control loop period for host-PD joints, s")
     p.set_defaults(fn=cmd_plan)
     p = sub.add_parser("synth")
     p.add_argument("--scene", required=True)

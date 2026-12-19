@@ -108,3 +108,53 @@ def test_fit_recovers_known_parameters(scene):
     assert params["encoder_bias"] == pytest.approx(0.01, abs=1e-3)
     assert params["delay_s"] == pytest.approx(0.01, abs=2e-3)
     assert params["armature"] == pytest.approx(0.03, rel=0.25)
+
+
+def host_pd_plan(scene, seconds=3.0, host_dt=0.005):
+    """The toy plan with the knee marked as a host-PD joint (as the ankles are on Wisco V1)."""
+    model, joints, p = make_plan(scene, seconds=seconds)
+    law, tau_max = pace.control_law(model, joints, r"knee$")
+    return model, joints, {**p, "law": law, "host_dt": host_dt, "tau_max": tau_max}
+
+
+def test_host_pd_law_and_dispatch(scene):
+    """The regex marks the knee only; a log without 'law' is all mode 5."""
+    model, joints, p = host_pd_plan(scene)
+    assert p["law"].tolist() == ["mode5", "host_pd"]
+    assert pace.host_pd_indices(p) == {1} and pace.host_pd_indices({}) == set()
+
+
+def test_host_pd_replay_matches_mode5_without_delay(scene):
+    """With no delay and the host loop at the log rate, the host PD sent as torque is the same law as the drive's
+    position actuator: the stepped replay reproduces the batched mode-5 replay."""
+    model, joints, p = host_pd_plan(scene, seconds=1.5)
+    nom = pace.nominal(model, joints[1][1])
+    log_k = pace.segment_log(p, 1)
+    plain = {k: v for k, v in log_k.items() if k != "law"}
+    q_mode5 = pace.replay([mujoco.MjModel.from_binary_path(pace._tmp_binary(model))], joints, plain, 1, [nom])[0]
+    q_host = pace.replay([mujoco.MjModel.from_binary_path(pace._tmp_binary(model))], joints, log_k, 1, [nom])[0]
+    assert np.abs(q_host - q_mode5).max() < 2e-3
+
+
+def test_host_pd_delay_and_torque_cap_matter(scene):
+    """Loop latency and the torque cap change the stepped replay (so the fit can see them)."""
+    model, joints, p = host_pd_plan(scene, seconds=1.5)
+    nom = pace.nominal(model, joints[1][1])
+    log_k = pace.segment_log(p, 1)
+    m = [mujoco.MjModel.from_binary_path(pace._tmp_binary(model)) for _ in range(2)]
+    q0, q1 = pace.replay(m, joints, log_k, 1, [nom, {**nom, "delay_s": 0.02}])
+    assert np.abs(q1 - q0).max() > 5e-3
+    capped = {**log_k, "tau_max": np.array([np.inf, 0.5])}
+    q2 = pace.replay([mujoco.MjModel.from_binary_path(pace._tmp_binary(model))], joints, capped, 1, [nom])[0]
+    assert np.abs(q2 - q0).max() > 5e-3
+
+
+def test_host_pd_fit_recovers_delay_and_damping(scene):
+    """synth -> fit on a host-PD joint: the fit finds the loop latency and the joint's damping and bias."""
+    model, joints, p = host_pd_plan(scene, seconds=3.0, host_dt=0.001)     # the robot's 1 kHz loop
+    truth = {"knee": {"damping": 0.3, "encoder_bias": 0.008, "delay_s": 0.01}}
+    log = {**p, "q_meas": pace.simulate_log(model, joints, p, truth)}
+    params, before, after, _ = pace.fit_joint(model, joints, log, 1, generations=40, popsize=12)
+    assert after < 0.1 * before
+    assert params["encoder_bias"] == pytest.approx(0.008, abs=1.5e-3)
+    assert params["delay_s"] == pytest.approx(0.01, abs=5e-3)

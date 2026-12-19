@@ -55,6 +55,7 @@ rig:
     x4_36: [0.50, 1.00, 1.50]
     x6_60: [1.00, 2.00, 3.00]
     x8_120: [2.00, 4.00, 6.00]
+    x8_150: [2.00, 4.00, 6.00]       # Wisco V1 hip pitch/roll, knee (6 kg x 0.25 m = 14.7 Nm < 80% of 20 Nm)
 
 # No mocap on the rig: mocap-calib / mocap-repeat / validate skip on a 1-joint arm.
 mocap:

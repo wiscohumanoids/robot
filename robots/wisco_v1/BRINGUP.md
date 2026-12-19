@@ -16,11 +16,34 @@ Software pieces (all in `ros2_ws/src/wisco_ethercat_ros2_hw` unless noted):
 | Losing either bus stops both legs | `ethercat_driver` (shared bus-loss latch), `mock/multi_master_bus.hpp` (sim model) |
 | Session log template and helper | `robots/wisco_v1/test_logs/` |
 | Range-of-motion sweep (passive, powered) | `wisco_ethercat_ros2_hw/leg_rom.py`, `scripts/leg_rom` |
+| Leg zeroing (stops, ankle check and linkage fit) | `wisco_ethercat_ros2_hw/leg_zero.py`, `scripts/leg_zero` |
+| Leg mass / COM fit on the gantry | `wisco_ethercat_ros2_hw/leg_gravity.py`, `scripts/leg_gravity` |
+| CAD inertials (Legs V2, 21.2 kg) | `robots/wisco_v1/model/cad_legs_v2_inertials.json`, `model/cad_inertials.py` |
+| Actuator identification (PACE, ankles as host PD) | `training/sim2real/pace.py` |
 
 Owned elsewhere, do not change from here: `ParallelLinkageController`, `parallel_linkage*.hpp` and
-`config/wisco_parallel_joints.yaml` (ankle torque mode and stall fallback, a separate session). Leg calibration will
-later zero the ankle motors against their actuator stops and check them against the ankle stops. Nothing here assumes
-a zeroing method: the ROM tool reads motor angles relative to whatever zero the drives report.
+`config/wisco_parallel_joints.yaml` (ankle torque mode and stall fallback, a separate session). The ROM tool reads
+motor angles relative to whatever zero the drives report, so run it again after zeroing (Calibration, below).
+
+## Pipeline overview
+
+```
+ CAD (Onshape Legs V2) ──► model/cad_inertials.py ──► robot_numbers.yaml masses.overrides ──► sync_robot_folder.py
+   visible parts, materials,      per-link m, COM, inertia      (the numbers file)            ──► robot.urdf / robot.xml
+   datasheet motors, 21.2 kg                                                                   ──► build_training_model.py
+                                                                                                      │
+ Hardware (gantry, Pi, two leg lines)                                                                 ▼
+   1. legs.launch.py (feedback only) ─► leg_rom passive        joint ranges vs URDF / design / soft     training
+   2. leg_zero stops / check / fit    ─► calibration/legs/<date>_v<N>.yaml (zeros; ankle rods)  ◄── legs.launch.py
+   3. leg_rom passive again (true zeros) ─► soft limits                                           reads the newest
+   4. arm kt on the bench rig, per actuator ─► Kt per serial (x4_36, x6_60, x8_150)
+   5. leg_gravity poses / collect / fit ─► proposal ─► (review) apply ─► masses.overrides ─► sync ─► training
+   6. pace.py plan / (robot plays it) / fit ─► armature, friction, damping, delay per joint ─► robot_numbers.yaml
+   7. train with randomization narrowed around 5-6; deploy; log every session in test_logs/
+```
+
+Steps 1-3 need no motor torque (drives disabled). Steps 5-6 need powered drives on the gantry. Each writes a dated
+file and a test-log entry; nothing writes `robot_numbers.yaml` without a review step.
 
 ## Phase checklist
 
@@ -61,9 +84,10 @@ user, logged in `test_logs/`.
 - [ ] Mismatches against `robot.urdf` and the soft limits are listed in the report. Fix the model, or record why
       the model is kept.
 
-### Phase 4: zeroing (HW; procedure owned by the leg calibration work)
-- [ ] Single-motor joints: zero offsets in a calibration file. Ankles: zero against the actuator stops, then check
-      against the ankle stops. Stamp the joint config hash.
+### Phase 4: zeroing (HW, drives disabled; see Calibration)
+- [ ] Fill in `crank_stops_rad` (CAD) in `tools/make_leg_table.py`; regenerate `legs.yaml`.
+- [ ] `leg_zero stops --side left` / `right`: hips and knee on their stops, ankle cranks on their actuator stops.
+- [ ] `leg_zero check --side ...`: flat-foot jig and the four ankle stops agree within 1 deg; else `leg_zero fit`.
 - [ ] Repeat passive ROM with the zeros applied.
 
 ### Phase 5: powered checks, one joint at a time (HW, leg hanging on a gantry)
@@ -72,9 +96,59 @@ user, logged in `test_logs/`.
       confirms before the last few degrees. The tool never commands past a soft limit.
 - [ ] Ankle torque mode and stall fallback (the ankle session's checklist).
 
+### Phase 5b: identification (HW, gantry, powered)
+- [ ] `arm kt` on the bench rig for each leg actuator model (x4_36, x6_60, x8_150).
+- [ ] `leg_gravity` poses / collect / fit / review / apply.
+- [ ] `pace.py` plan (ankles marked host PD), played on the robot, fit; values into `robot_numbers.yaml`.
+
 ### Phase 6: both legs together (HW)
 - [ ] Both legs hold a pose. Then joint targets from a laptop script at 50 Hz. Then the walking policy with the
       feet off the ground.
+
+## Calibration
+
+All tools have sim tests and nothing in them runs without an operator on the real robot. The calibration file is the
+one the hardware interface reads: `robots/wisco_v1/calibration/legs/<date>_v<N>.yaml`, holding `zero_offsets_rad` per
+MOTOR (folded into the drives' PDO scaling, `q = direction * raw - zero`), `joint_config_hash` (sha256 of `legs.yaml`,
+16 hex) and, after a linkage fit, `ankle_linkage` (fitted rod lengths and the fit residual). `legs.launch.py` loads the
+newest version.
+
+**1. Zeroing, `leg_zero`** (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
+`zero_from_hits`; the arm's powered stop search is not ported: a hanging leg is heavy and nothing here moves a motor).
+- `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
+  0.25 deg); the zero puts the contact at `stop_reference_deg` (the design ranges until the CAD contact angles are
+  read). Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
+  angle, `mechanisms.*.crank_stops_rad`. **These are not filled in yet**; the tool refuses to zero the ankles without
+  them. Zeroed motors read 0 with the crank where `linkage.json` draws it at the zero pose (foot flat), which is what
+  ParallelLinkageController expects.
+- `check`: the operator holds the foot flat in the jig, then against each ankle stop (pitch up/down, roll in/out).
+  The motor readings go through `linkage.py` to pitch/roll and are compared with the known pose (1 deg tolerance).
+  Poses where the motor/joint Jacobian is ill-conditioned (condition number > 8, crank and rod nearly in line) are
+  flagged and skipped: there a small motor error is a large joint error.
+- `fit`: if the check disagrees, least squares over the check poses for the two motor zeros and the two rod lengths;
+  writes a new version with the corrected zeros and the fitted rods (ParallelLinkageController still reads
+  `linkage.json`: copy fitted rods there only after review).
+
+**2. Mass / COM, `leg_gravity`** (gantry, pelvis fixed, powered holds; from `arm_stack/calib/gravity.py`'s static
+fit). Static torque is linear in each link's mass and first moment (Pinocchio regressor on `robot.urdf` with the
+legs free). Each hold is approached from both sides so Coulomb friction cancels; ankle motor torques become joint
+torques through J^T (`linkage.py`). The fit is a bounded ridge least squares toward the CAD prior
+(`cad_legs_v2_inertials.json`, already in `robot.urdf`), with the weighed total (21.2 kg) as a constraint and each COM
+kept within 50 mm of the CAD. On a fixed base single masses trade against first moments, so it is the torque
+prediction that is tested (held-out poses, residual under 5% of peak gravity or 0.1 Nm). `fit` writes a proposal and a
+review table (CHECK on > 20% mass or > 10 mm COM changes); only `apply` writes `masses.overrides`.
+
+**3. Torque constants, `arm kt`** (bench rig, one actuator at a time): the existing bench flow,
+`arm rig --arm bench01 --serial SN --model x8_150` then the kt stage. `bench01.yaml` has test masses for x4_36, x6_60
+and now x8_150 (2/4/6 kg at 0.25 m). The result is stored per serial
+(`robots/arm01/calibration/bench01/<serial>/`); copy the measured `kt_output_nm_per_a` into the legs' calibration
+(`kt_output_nm_per_a` per motor, read by hardware_config.py) once every leg motor's serial is recorded in `legs.yaml`.
+
+**4. Actuators, `pace.py`**: per-joint armature, friction, damping, encoder bias and delay from chirps on the gantry.
+The ankles run the host joint-space PD sent as torque (ParallelLinkageController `command_mode: torque`), so `plan`
+marks them `host_pd` (`--host-pd`, default the ankle pitch/roll joints, `--host-dt` 1 ms) and their segments are
+replayed stepped: torque = clip(kp (q* - q) - kd qdot) every host tick, applied delay_s late, instead of the drive's
+mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on synthetic logs (`test_pace.py`).
 
 ## Open items
 

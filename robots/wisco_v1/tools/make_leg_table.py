@@ -103,9 +103,16 @@ def build():
         # two-motor mechanisms: motors -> joints through linkage.json (the ROM tool reports pitch/roll)
         'mechanisms': {'%s_ankle' % s: {'motors': ['%s_ankle_motor_a' % s, '%s_ankle_motor_b' % s],
                                         'joints': Mechanism('%s_ankle' % s).joints,
-                                        'motor_directions': [1, 1]} for s in SIDES},
+                                        'motor_directions': [1, 1],
+                                        # crank angle (rad, linkage frame, 0 = crank as drawn at the zero pose) at
+                                        # contact with each motor's ankleact-hardstop: read it from the Onshape Shin
+                                        # Parts and fill it in here; leg_zero refuses to zero the ankles without it
+                                        'crank_stops_rad': [None, None]} for s in SIDES},
         'joint_limits_rad': {n: list(limits[n][:2]) for n in design},
         'design_range_deg': design,
+        # hard-stop angles of the single-motor joints for leg_zero (deg, [lower, upper]): the design ranges until
+        # the CAD contact angles are read (the design ranges are where the stops are drawn)
+        'stop_reference_deg': {n: design[n] for n in design if 'ankle' not in n},
     }
     return table, motors
 

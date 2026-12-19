@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Wisco V1 legs: `leg_zero` (see wisco_ethercat_ros2_hw/leg_zero.py and robots/wisco_v1/BRINGUP.md, Calibration)."""
+import sys
+
+from wisco_ethercat_ros2_hw.leg_zero import main
+
+sys.exit(main())

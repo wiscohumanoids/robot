@@ -1,0 +1,134 @@
+"""Leg zeroing (wisco_ethercat_ros2_hw/leg_zero.py) on a simulated leg with known true zeros: hand-seated stops,
+ankle crank stops, the flat-foot/ankle-stop check through linkage.py, and the least-squares fit of motor zeros and
+rod lengths. Nothing here touches hardware."""
+
+import math
+import os
+import sys
+
+import numpy as np
+import pytest
+import yaml
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from wisco_ethercat_ros2_hw import leg_zero as lz  # noqa: E402
+from wisco_ethercat_ros2_hw.hardware_config import HardwareConfig  # noqa: E402
+
+DEG = math.pi / 180
+CRANK_STOPS = [-0.9, 1.2]          # synthetic CAD crank contact angles (the real ones are read from Onshape)
+
+
+@pytest.fixture
+def table(tmp_path):
+    t = lz.LegTable()
+    for m in t.mechs.values():
+        m['crank_stops_rad'] = list(CRANK_STOPS)
+    t.calib_dir = str(tmp_path / 'calib')
+    return t
+
+
+class SimLeg(lz.Reader):
+    """Motors read q_true + (true_zero - seed_zero); the operator's hands set q_true."""
+
+    def __init__(self, table, true_zero, seeds):
+        self.table, self.true_zero, self.seeds = table, true_zero, seeds
+        self.q = {m: 0.0 for m in table.rows}
+
+    def positions(self):
+        return {m: self.q[m] + self.true_zero.get(m, 0.0) - self.seeds.get(m, 0.0) for m in self.q}
+
+
+def test_zero_from_hits():
+    assert lz.zero_from_hits(0.1, [0.52, 0.521], 0.5, 'j') == pytest.approx(0.1205)
+    with pytest.raises(RuntimeError, match='did not repeat'):
+        lz.zero_from_hits(0.0, [0.5, 0.52], 0.5, 'j')
+    msgs = []
+    lz.zero_from_hits(0.0, [0.3, 0.3], 0.5 + 0.0, 'j', log=msgs.append)
+    assert msgs and 'CAD stop' in msgs[0]
+
+
+def test_stops_recover_true_zeros(table):
+    rng = np.random.default_rng(1)
+    true_zero = {m: float(rng.uniform(-0.2, 0.2)) for m in table.rows}
+    seeds = {m: 0.0 for m in table.rows}
+    leg = SimLeg(table, true_zero, seeds)
+    seated = []
+
+    def operator(prompt):
+        # put the named motor's joint (or crank) on its stop, the second time a hair different (within repeat)
+        name = prompt.split(':')[0].split(' at ')[0].split(' (')[0]
+        if 'crank of' in prompt:
+            motor = prompt.split('crank of ')[1].split(' ')[0]
+            mech = name
+            k = table.mechs[mech]['motors'].index(motor)
+            leg.q[motor] = CRANK_STOPS[k] + 0.0005 * (seated.count(motor) % 2)
+            seated.append(motor)
+        elif 'seat it' in prompt:
+            leg.q[name] = table.stop_reference(name, "lower") + 0.0005 * (seated.count(name) % 2)
+            seated.append(name)
+        return ''
+    zeros = lz.run_stops(table, leg, 'left', seeds, ask=operator, log=lambda *_: None)
+    assert set(zeros) == set(table.side_motors('left'))
+    for m, z in zeros.items():
+        assert z == pytest.approx(true_zero[m], abs=1e-3), m
+
+
+def readings_for(table, mech_name, poses, dz=(0.0, 0.0), rods=None):
+    mech = table.mechanism(mech_name, rods)
+    return [(mech.motor_angles(q) + np.asarray(dz)).tolist() for q in poses]
+
+
+def test_ankle_check_passes_and_flags(table):
+    poses = list(lz.check_poses(table, 'left_ankle').values())
+    rows, ok = lz.check_ankle(table, 'left_ankle', readings_for(table, 'left_ankle', poses), poses)
+    assert ok and all(r['error_rad'] < 1e-6 for r in rows)
+    rows, ok = lz.check_ankle(table, 'left_ankle', readings_for(table, 'left_ankle', poses, dz=(0.05, -0.03)), poses)
+    assert not ok and max(r['error_rad'] for r in rows) > lz.CHECK_TOL
+
+
+def test_singular_poses_are_flagged_and_skipped(table, monkeypatch):
+    poses = list(lz.check_poses(table, 'left_ankle').values())
+    conds = [lz.conditioning(table.mechanism('left_ankle'), q) for q in poses]
+    assert all(np.isfinite(conds))
+    monkeypatch.setattr(lz, 'COND_MAX', sorted(conds)[2])          # the two worst-conditioned count as singular
+    rows, ok = lz.check_ankle(table, 'left_ankle', readings_for(table, 'left_ankle', poses, dz=(0.05, 0)), poses)
+    assert sum(r['singular'] for r in rows) == 2
+
+
+def test_fit_recovers_zero_and_rod_errors(table):
+    poses = list(lz.check_poses(table, 'right_ankle').values()) + [(0.3, 0.15), (-0.3, -0.15)]
+    L0 = [c['rod_len'] for c in table.mechanism('right_ankle').m['cranks']]
+    true_rods = [L0[0] + 0.0015, L0[1] - 0.001]
+    dz = (0.04, -0.025)
+    readings = readings_for(table, 'right_ankle', poses, dz=dz, rods=true_rods)
+    res = lz.fit_zeros_and_rods(table, 'right_ankle', readings, poses)
+    assert res['zero_correction_rad'] == pytest.approx(dz, abs=2e-4)
+    assert res['rod_len_m'] == pytest.approx(true_rods, abs=5e-5)
+    assert res['rms_rad'] < 1e-6
+    # after the fit the check passes with the fitted rods and corrected readings
+    corrected = [(np.asarray(r) - dz).tolist() for r in readings]
+    _, ok = lz.check_ankle(table, 'right_ankle', corrected, poses, rod_lengths=res['rod_len_m'])
+    assert ok
+
+
+def test_crank_stops_required():
+    t = lz.LegTable()
+    with pytest.raises(ValueError, match='crank_stops_rad'):
+        t.crank_stops('left_ankle')
+
+
+def test_calibration_versions_load_in_hardware_config(table):
+    p1 = lz.write_calibration(table, {'left_knee': 0.12, 'left_ankle_motor_a': -0.03})
+    p2 = lz.write_calibration(table, {'right_knee': 0.2}, previous=p1)
+    assert os.path.basename(p1).endswith('_v1.yaml') and os.path.basename(p2).endswith('_v2.yaml')
+    data = yaml.safe_load(open(p2))
+    assert data['zero_offsets_rad'] == {'left_knee': 0.12, 'left_ankle_motor_a': -0.03, 'right_knee': 0.2}
+    assert data['joint_config_hash'] == table.config_hash() and lz.latest_calibration(table.calib_dir) == p2
+    models = os.path.join(ROOT, 'config', 'actuator_models.yaml')
+    urdf = open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read()
+    hw = HardwareConfig(models, table.path, urdf, calibration_file=p2,
+                        template_file=os.path.join(ROOT, 'config', 'drive_pdo_template.yaml'))
+    knee = next(j for j in hw.joints if j.name == 'left_knee')
+    assert knee.zero_offset == 0.12 and knee.position_state()[1] == -0.12
