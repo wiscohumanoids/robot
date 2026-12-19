@@ -32,7 +32,7 @@
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>ethercat_driver</exec_depend>
-  <exec_depend>ethercat_generic_plugins</exec_depend>
+  <exec_depend>ethercat_generic_cia402_drive</exec_depend>   <!-- EcCiA402Drive (the plugin directory is ethercat_generic_plugins/) -->
   <exec_depend>joint_state_broadcaster</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
