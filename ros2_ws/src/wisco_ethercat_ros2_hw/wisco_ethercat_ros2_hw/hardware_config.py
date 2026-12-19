@@ -235,16 +235,25 @@ class HardwareConfig:
             if 'soft_limits_rad' not in row and lo is not None and hi is not None:
                 joint.position_limits = (float(lo), float(hi))
         if calibration.get('coordinate_frame') == 'relative':
-            if self.control_mode != 'arm':
-                raise ConfigError('A relative reference supports arm position holding only.')
+            commissioning = calibration.get('commissioning') or {}
+            # Wisco V1's legs (mit, SafeCommandController): the powered stop search (leg_stop_search.py) runs from a
+            # relative reference whose windows span a joint's whole travel from where it hung at capture; the tool
+            # enforces the tighter limits (the table span from the first stop found). Hold-only is not supported:
+            # SafeCommandController clamps to position limits, so the legs need finite windows.
+            leg_search = (self.control_mode == 'mit' and commissioning.get('method') == 'leg_stop_search')
+            if self.control_mode != 'arm' and not leg_search:
+                raise ConfigError('A relative reference supports arm position holding only (and the legs\' '
+                                  'leg_stop_search reference).')
             # CAD limits do not describe an arbitrary encoder reference. The
             # controller rejects motion commands and holds its startup position.
-            local_motion = (calibration.get('commissioning') or {}).get('relative_motion', False)
+            local_motion = commissioning.get('relative_motion', False) or leg_search
+            max_window = math.radians(680) if leg_search else math.radians(20)
             for joint in self.joints:
                 if local_motion:
                     lo, hi = (soft.get(joint.name) or [None, None])
-                    if lo is None or hi is None or not math.isfinite(lo) or not math.isfinite(hi) or not lo < hi or hi-lo > math.radians(20) + 1e-12:
-                        raise ConfigError('Relative motion needs finite local bounds no wider than 20 degrees.')
+                    if lo is None or hi is None or not math.isfinite(lo) or not math.isfinite(hi) or not lo < hi or hi-lo > max_window + 1e-12:
+                        raise ConfigError('Relative motion needs finite local bounds no wider than %.0f degrees '
+                                          '(%s).' % (math.degrees(max_window), joint.name))
                     joint.position_limits = (float(lo), float(hi))
                 else:
                     joint.position_limits = (-math.inf, math.inf)

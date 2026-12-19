@@ -222,6 +222,22 @@ def write_calibration(table, zeros, *, previous=None, extra=None, calib_dir=None
     return path
 
 
+def write_calibration_data(table, data, *, previous=None, calib_dir=None, today=None):
+    """A new calibration version holding `data` as given (frame, zeros, soft limits, commissioning), stamped with the
+    version, the joint config hash and the time. Returns the path."""
+    calib_dir = calib_dir or table.calib_dir
+    os.makedirs(calib_dir, exist_ok=True)
+    path, version = next_version_path(calib_dir, today)
+    out = {'version': version, 'joint_config_hash': table.config_hash()}
+    out.update(data)
+    if previous:
+        out['previous'] = os.path.basename(previous)
+    out['written'] = datetime.datetime.now().isoformat(timespec='seconds')
+    with open(path, 'w') as f:
+        yaml.safe_dump(out, f, sort_keys=False)
+    return path
+
+
 def latest_calibration(calib_dir):
     found = []
     if os.path.isdir(calib_dir):

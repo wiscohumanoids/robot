@@ -1,6 +1,7 @@
 """leg_autocal: calibrate ONE Wisco V1 leg, start to finish, stopping at the first problem.
 
-    leg_autocal --side right                     # the feedback stages, then the powered ones (asks before each)
+    leg_autocal --side right                     # zero by the powered stop search (default --zeroing stops)
+    leg_autocal --side right --zeroing pose      # zero from the hand-held zero pose + gravity / two-stop refinement
     leg_autocal --side right --from powered      # resume at the powered stages
     leg_autocal --side right --until passive_rom # the passive stages only
 
@@ -29,8 +30,16 @@ The leg hangs on the gantry, its line running under `legs.launch.py side:=right 
     powered_rom       leg_rom powered on the chosen joints (soft limits only, confirm near each)
     gravity           static holds over a pose set and the mass / COM fit: a proposal to review (nothing applied)
 
-Nothing moves before the zeros exist: the zero pose is held by hand with the drives disabled, so every powered stage
-runs inside soft limits the controller enforces (no relative-coordinate mode is needed). Every stage writes what it
+--zeroing stops (default) runs, instead of pose_zero / reload / ankle_directions / passive_rom / knee_stops /
+zero_refine / zero_proposal:
+    stops_reference   (feedback) where the leg hangs is recorded as a RELATIVE calibration: the controller's soft limits
+                      become windows around that pose (searched joints: table span + 5 deg either way; every other
+                      motor +/-2 deg), so nothing can be commanded across the uncalibrated readings
+    powered_stops     (powered, typed YES per joint) leg_stop_search.py: knee, then the knee folded to 150 deg and held,
+                      hip yaw, roll, pitch; both stops each, twice, torque capped at the path's gravity + 5 Nm
+    stops_proposal    per joint: zero, the estimate from each stop, their disagreement, span vs table; written (URDF
+                      frame; the not-yet-zeroed ankles held in +/-2 deg windows) only after a typed YES, then reload
+With --zeroing pose nothing moves before the zeros exist: the zero pose is held by hand with the drives disabled. Every stage writes what it
 measured; the run ends with a test-log entry.
 """
 
@@ -48,9 +57,15 @@ import numpy as np
 import yaml
 
 DEG = math.pi / 180.0
-FEEDBACK_STAGES = ('preflight', 'directions', 'pose_zero', 'reload', 'ankle_directions', 'passive_rom', 'knee_stops')
-POWERED_STAGES = ('hold', 'zero_refine', 'zero_proposal', 'powered_rom', 'gravity')
+FEEDBACK_STAGES = ('preflight', 'directions', 'stops_reference', 'pose_zero', 'reload', 'ankle_directions',
+                   'passive_rom', 'knee_stops')
+POWERED_STAGES = ('hold', 'powered_stops', 'stops_proposal', 'zero_refine', 'zero_proposal', 'powered_rom', 'gravity')
 STAGES = FEEDBACK_STAGES + POWERED_STAGES
+# --zeroing stops (default): the powered stop search from an uncalibrated leg; --zeroing pose: the hand-held zero pose
+# with the gravity / two-stop refinement
+SKIP = {'stops': ('pose_zero', 'reload', 'ankle_directions', 'passive_rom', 'knee_stops', 'zero_refine',
+                  'zero_proposal'),
+        'pose': ('stops_reference', 'powered_stops', 'stops_proposal')}
 MOVE_DEG = 15.0                  # how far the operator moves a joint for the direction check
 SEEN_DEG = 5.0                   # it must move at least this much to count
 SINGLE = ('hip_pitch', 'hip_roll', 'hip_yaw', 'knee')
@@ -227,7 +242,7 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
     side = args.side
     first = STAGES.index(args.start)
     last = STAGES.index(args.until)
-    todo = [s for i, s in enumerate(STAGES) if first <= i <= last]
+    todo = [s for i, s in enumerate(STAGES) if first <= i <= last and s not in SKIP[args.zeroing]]
     done, results = [], {}
     os.makedirs(args.data_dir, exist_ok=True)
     state_path = os.path.join(args.data_dir, 'leg_autocal_%s_state.yaml' % side)   # survives between runs
@@ -264,6 +279,16 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     results[stage] = {j: round(v / _D, 1) for j, v in
                                       stage_directions(spec, backend, side, SINGLE, ask, log,
                                                        settle=lambda: [backend.wait() for _ in range(10)]).items()}
+                elif stage == 'stops_reference':
+                    from . import leg_stop_search as ss
+                    start = lz.capture_states(lambda: (backend.wait(), backend.read())[1], motors)
+                    previous = (yaml.safe_load(open(calib)) or {}) if calib else {}
+                    ref = ss.reference_calibration(table, side, start, previous)
+                    calib = lz.write_calibration_data(table, ref, previous=calib)
+                    save_state('stops_reference', {'calibration': calib, 'start': start})
+                    results[stage] = os.path.basename(calib)
+                    log('wrote the relative reference %s: where the leg hangs now; the search windows are the table '
+                        'span + 5 deg around it, every other motor +/-2 deg.' % calib)
                 elif stage == 'pose_zero':
                     seeds = {}
                     if calib:
@@ -335,7 +360,72 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
             backend = RosBackend(spec)
             for stage in powered:
                 log('\n== %s ==' % stage)
-                if stage == 'hold':
+                if stage == 'powered_stops':
+                    from . import leg_gravity as lg
+                    from . import leg_stop_search as ss
+                    from .hardware_config import HardwareConfig
+                    data = (yaml.safe_load(open(calib)) or {}) if calib else {}
+                    com = data.get('commissioning') or {}
+                    if data.get('coordinate_frame') != 'relative' or com.get('method') != 'leg_stop_search':
+                        raise StageFailed('the launch must run the relative reference stops_reference wrote (it '
+                                          'runs %s)' % (calib or 'no calibration'))
+                    start = {m: float(v) for m, v in com['start_rad'].items()}
+                    pkg = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    hw = HardwareConfig(os.path.join(pkg, 'config', 'actuator_models.yaml'), table.path,
+                                        open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read())
+                    caps = ss.drive_caps(hw, motors)
+                    plan_ = ss.plan(lg.LegModel(), table, side, caps)
+                    for name in [n for n in plan_ if n.split('_', 1)[1] in args.stop_joints]:
+                        for end in ('lower', 'upper'):
+                            e = plan_[name][end]
+                            log('  %s %s stop %+.0f deg: cap %.1f Nm (path gravity %.1f)%s' % (
+                                name, end, e['stop'] / _D, e['cap'], e['gravity'],
+                                '' if e['feasible'] else '  REFUSED: ' + e['why']))
+                    searcher = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log)
+
+                    def confirm(joint, lo, hi):
+                        confirm_powered('powered_stops', '%s: search both stops (%+.0f and %+.0f deg in the table) '
+                                        'at %.2f rad/s, push capped at %.1f / %.1f Nm' % (
+                                            joint, lo['stop'] / _D, hi['stop'] / _D, ss.SPEED, lo['cap'], hi['cap']),
+                                        ask)
+                    try:
+                        found = ss.search_leg(searcher, side, plan_, start, table, confirm=confirm,
+                                              joints=args.stop_joints, log=log)
+                    except ss.SearchAborted as e:
+                        backend.release()
+                        raise StageFailed('stop search aborted, the leg is held where it is: %s' % e)
+                    save_state('powered_stops', {'calibration': calib, 'start': start, 'found': found})
+                    results[stage] = {n: {'zero_deg': round(r['delta_rad'] / _D, 3), 'span_ok': r['range_ok'],
+                                          'ends_deg': [round(r['lower_estimate_deg'], 3),
+                                                       round(r['upper_estimate_deg'], 3)]} for n, r in found.items()}
+                elif stage == 'stops_proposal':
+                    from . import leg_stop_search as ss
+                    rec = state.get('powered_stops') or {}
+                    if rec.get('calibration') != calib:
+                        raise StageFailed('powered_stops was measured with %s, the launch runs %s: search again'
+                                          % (rec.get('calibration'), calib))
+                    found = rec['found']
+                    for name, r_ in found.items():
+                        log('%-20s zero %+9.3f deg   from the lower stop %+9.3f, from the upper %+9.3f (disagree '
+                            '%.2f)   span %.1f vs table %.1f  %s' % (
+                                name, r_['delta_rad'] / _D, r_['lower_estimate_deg'], r_['upper_estimate_deg'],
+                                r_['disagreement_deg'], r_['range_measured_deg'], r_['range_cad_deg'],
+                                'ok' if r_['range_ok'] else 'SPAN OFF: not written'))
+                    bad = [n for n, r_ in found.items() if not r_['range_ok']]
+                    data = ss.stops_calibration(yaml.safe_load(open(calib)) or {}, found, rec['start'], table, side)
+                    if bad:
+                        log('%s: span disagrees with the table by more than 2 deg; their zeros are NOT written '
+                            '(check the stop angles in the table)' % ', '.join(bad))
+                    ans = ask('Type YES to write these zeros as a new calibration version: ')
+                    if ans.strip() != 'YES':
+                        raise StageFailed('stop zeros not written (the relative reference stays loaded)')
+                    calib = lz.write_calibration_data(table, data, previous=calib)
+                    results[stage] = os.path.basename(calib)
+                    log('wrote %s' % calib)
+                    wait_for_reload(calib, read_in_use, log=log)
+                    spec = side_spec(side, None, calib)
+                    backend = RosBackend(spec)
+                elif stage == 'hold':
                     confirm_powered(stage, 'hold where the leg hangs, kp 10 Nm/rad, 3 s', ask)
                     results[stage] = {'worst_lag_deg': round(stage_hold(spec, backend) / _D, 2)}
                 elif stage == 'zero_refine':
@@ -454,6 +544,12 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap.add_argument('--rom-joints', nargs='+', default=['knee'],
                     help='powered ROM joints, without the side prefix (default: knee)')
     ap.add_argument('--gravity-poses', type=int, default=16)
+    ap.add_argument('--zeroing', choices=['stops', 'pose'], default='stops',
+                    help='stops: powered stop search from the uncalibrated leg (default); pose: the hand-held zero pose '
+                         'and its gravity / two-stop refinement')
+    ap.add_argument('--stop-joints', nargs='+', default=['knee', 'hip_yaw', 'hip_roll', 'hip_pitch'],
+                    help='powered_stops: these joints, in the order given by leg_stop_search.ORDER (the knee must come '
+                         'first when the hips are searched: they are searched with it folded)')
     ap.add_argument('--data-dir', default=os.path.expanduser('~/leg_logs'))
     ap.add_argument('--no-log-entry', action='store_true')
     args = ap.parse_args(argv)

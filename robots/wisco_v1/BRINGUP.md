@@ -154,7 +154,19 @@ calibration it loaded in `~/.ros/wisco_legs_calibration_in_use`; `leg_zero` star
 launch after every new calibration version. `--igh` / `--soem` on the position tools refuse a line whose positions all
 read 0.
 
-**Or all of it in one go: `leg_autocal --side right`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
+**Powered zeroing from the uncalibrated leg (default): `leg_autocal --side right`** runs preflight, directions,
+then `stops_reference` (feedback launch: records where the leg hangs as a relative calibration, whose soft-limit
+windows the controller then enforces), and after a relaunch with `enable_motion:=true`: `hold`, `powered_stops` (one
+joint at a time, typed YES each: knee first, then the knee folded to 150 deg and held, then hip yaw, roll, pitch;
+each stop found twice, repeat within 0.25 deg) and `stops_proposal` (per joint: zero, the estimate from each stop,
+their disagreement, span vs table; written only on YES). Torque caps from the CAD gravity on the path to each stop
++ 5 Nm, never above 90 % of the drive cap: straight-legged, hip pitch (25 Nm) and hip roll outward (23.3 Nm) would need
+more than the X8's 21.4 Nm bring-up cap, which is why the hips are searched with the knee folded (14.2 / 11.5 Nm).
+Aborts and holds on a fault, bus error, torque over the cap, the wrong way, no stop within the travel limit (first
+stop: where the table puts it from hanging +/-15 deg; second: the table span + 5 deg past the first). The ankles are
+held (+/-2 deg windows) until their zeros exist.
+
+**Or the hand-held zero pose instead: `leg_autocal --side right --zeroing pose`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
 order and stops at the first problem, with a test-log entry at the end:
 
 | Stage | Launch | What |
