@@ -145,6 +145,7 @@ install(
     scripts/leg_gravity
     scripts/leg_soem
     scripts/leg_autocal
+    scripts/leg_demo
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -255,6 +256,9 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
   ament_add_pytest_test(test_leg_review_fixes test/test_leg_review_fixes.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
+  ament_add_pytest_test(test_leg_demo test/test_leg_demo.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 

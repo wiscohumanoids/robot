@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Wisco V1 legs: `leg_demo --side right`, a short slow hip-pitch lift (see wisco_ethercat_ros2_hw/leg_demo.py)."""
+import sys
+
+from wisco_ethercat_ros2_hw.leg_demo import main
+
+sys.exit(main())
