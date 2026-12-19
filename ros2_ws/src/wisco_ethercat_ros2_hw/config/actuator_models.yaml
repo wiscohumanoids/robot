@@ -109,9 +109,8 @@ models:
     # 2.44 Nm/A). Kt 2.97 is used (the module constant, as for the other models); `arm kt` on the bench
     # settles it (verify).
     gear_ratio: 19.612
-    counts_per_rev: 131072            # VERIFY before zeroing: the sheet lists a 19-bit encoder too (524288
-                                      # if 0x6064 counts the 19-bit one); leg_soem scan reads 0x608F, and a
-                                      # measured 90 deg move by hand settles it
+    counts_per_rev: 131072            # confirmed 2026-12-18: a ~90 deg hand swing of the right hip pitch read
+                                      # 96 deg (the sheet also lists a 19-bit encoder; the drives have no 0x608F)
     encoder_side: output              # verify
     rated_current_a: 17.6             # datasheet rms; matches 0x6075 = 24880 mA
     kt_output_nm_per_a: 2.97

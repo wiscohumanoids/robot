@@ -115,3 +115,23 @@ def test_powered_stages_need_the_typed_yes():
 def test_stage_order():
     assert la.STAGES.index('pose_zero') < la.STAGES.index('reload') < la.STAGES.index('ankle_directions')
     assert all(la.STAGES.index(s) > la.STAGES.index('passive_rom') for s in la.POWERED_STAGES)
+
+
+def test_direction_check_before_zeroing_ignores_the_ankles(spec):
+    """Uncalibrated ankle motors read angles the linkage cannot solve (the Pi, 2026-12-18): the hip / knee check must
+    not touch the ankle mechanism, and the ankle check must say to zero first."""
+    from wisco_ethercat_ros2_hw.leg_rom import MotorState
+    q = {m: 0.0 for m in spec.motors}
+    q.update(right_ankle_motor_a=-2.7577, right_ankle_motor_b=-1.2364, right_knee=4.656)
+
+    class Raw:
+        def read(self):
+            return {m: MotorState(q=v, status_word=0x0250) for m, v in q.items()}
+
+    def ask(prompt):
+        if 'by about' in prompt:
+            q['right_knee'] += 15 * DEG
+        return ''
+    assert la.check_direction(spec, Raw(), 'right_knee', ask=ask, log=lambda *_: None) == pytest.approx(15 * DEG)
+    with pytest.raises(la.StageFailed, match='zero the leg'):
+        la.check_direction(spec, Raw(), 'right_ankle_pitch', ask=ask, log=lambda *_: None)

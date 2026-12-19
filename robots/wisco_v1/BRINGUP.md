@@ -84,7 +84,8 @@ user, logged in `test_logs/`.
 - [ ] `leg_soem scan` preflight passes on both legs: firmware is newer than arm01's (X8 2026083101, X6/X4 2026090302),
       so the drives' RxPDO 0x1601 / TxPDO 0x1A02 entries and the 0x2000/0x2001 gain objects must match what
       `hardware_config.py` configures **before any enable**; 0x608F (encoder resolution) against `counts_per_rev`.
-- [ ] X8-150 `counts_per_rev`: the datasheet lists a 17/19-bit dual encoder and the drives have no 0x608F. Measure it:
+- [x] X8-150 `counts_per_rev` 131072 confirmed 2026-12-18 (right hip pitch: a ~90 deg hand swing read 96 deg under the
+      feedback launch). How it was checked: the datasheet lists a 17/19-bit dual encoder and the drives have no 0x608F:
       move hip pitch / roll / knee a known 90 deg by hand under `leg_rom monitor` (feedback launch): it must read
       90 deg (22.5 or 360 deg means counts_per_rev is wrong). Before zeroing.
 

@@ -105,22 +105,35 @@ def motion_words(joint, urdf_path=None):
 
 # --------------------------------------------------------------------------- stages
 
-def joint_angles(spec, backend):
+def joint_angles(spec, backend, joint):
+    """(angle of `joint`, motor states). A single-motor joint is its motor's reading; an ankle joint goes through its
+    own mechanism only, so another mechanism's uncalibrated (unsolvable) readings cannot get in the way."""
     st = backend.read()
-    return spec.joint_positions({m: s.q for m, s in st.items()}), st
+    if joint in st:
+        return st[joint].q, st
+    for name, (mech, motors, dirs, joints) in spec.mechanisms.items():
+        if joint in joints:
+            theta = dirs * np.array([st[m].q for m in motors])
+            try:
+                q = mech.joint_angles(theta, guess=(0.0, 0.0))
+            except ValueError:
+                raise StageFailed('%s: the ankle motors read %s rad, which the linkage cannot reach: zero the leg '
+                                  '(pose_zero) before checking the ankle directions' % (joint, np.round(theta, 4)))
+            return float(q[joints.index(joint)]), st
+    raise StageFailed('%s: not a joint of this leg table' % joint)
 
 
 def check_direction(spec, backend, joint, ask=input, log=print, words=None, settle=None):
     """The operator moves `joint` the described positive way; returns the measured change (rad). Raises StageFailed
     when it went the other way (a flipped `direction`)."""
-    q0, st = joint_angles(spec, backend)
+    q0, st = joint_angles(spec, backend, joint)
     if any(s.enabled for s in st.values()):
         raise StageFailed('a drive is enabled: the direction check is by hand, with the drives disabled')
     ask('%s: %s by about %.0f deg, hold it there, then press Enter ' % (joint, words or motion_words(joint), MOVE_DEG))
     if settle:
         settle()
-    q1, _ = joint_angles(spec, backend)
-    d = q1[joint] - q0[joint]
+    q1, _ = joint_angles(spec, backend, joint)
+    d = q1 - q0
     if abs(d) < SEEN_DEG * DEG:
         raise StageFailed('%s moved only %.1f deg: is it the right joint, and is its drive reporting? (repeat with '
                           'a larger move)' % (joint, d / DEG))
