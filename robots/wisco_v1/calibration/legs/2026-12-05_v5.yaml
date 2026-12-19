@@ -1,5 +1,5 @@
 version: 5
-joint_config_hash: 75bf5cd697eadca9     # re-stamped 2026-12-19 (legs.yaml: CAD + Onshape stop angles); was 155f1718e975c9e3
+joint_config_hash: 052244141eb8f88f     # re-stamped 2026-12-19 (legs.yaml: Onshape stop angles); was 155f1718e975c9e3
 robot: wisco_v1_legs
 coordinate_frame: relative
 zero_offsets_rad: {}

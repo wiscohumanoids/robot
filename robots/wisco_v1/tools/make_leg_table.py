@@ -59,14 +59,33 @@ DESIGN_RANGE_DEG = {
 # the record of their numbers (design_range_deg). ONSHAPE_STOPS adds the stops the URDF's meshes lack.
 CAD_REPORT = os.path.join(HERE, 'reports', 'cad_rom_both.json')
 CAD_STOP_JOINTS = ['hip_pitch', 'hip_roll', 'hip_yaw', 'knee']
-# Stops that are in the Onshape CAD but not in robot.urdf's meshes (they predate it), so the mesh sweep cannot see
-# them: they override its result. Hip yaw: the "J3 Hardstop" C plate (Upper Thigh Parts, on the J3 Mount) stops a lobe
-# of the "J3 Spacer" on the X6 output at its end tabs; +67.0 / -67.1 deg from straight, read from the vertices (+/-2
-# deg); no Onshape mate has limits (2026-12-19). The left thigh is the mirrored part: assumed the same until checked.
+# Stops from the current Onshape CAD ("Legs V2 Full Assembly"), which robot.urdf's meshes predate (no J3 Hardstop, no
+# printed casings): they override the mesh sweep. Onshape tangential-face sweep (2026-12-19): the moving side turned
+# about the revolute mate's axis; a stop is where faces whose normal is mostly tangential meet the static side; CAD pose
+# = zero (the robot-left hip yaw sits 23 deg yawed in the CAD: offset applied); +/-1 deg. No Onshape mate has limits.
+# The CAD's "Thigh Right leg" is the ROBOT's left leg (named from the viewer's side). Printed casings are hit before
+# the metal hardstops at hip roll inward and knee flexion (BRINGUP.md).
+_TANGENTIAL = 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg'
 ONSHAPE_STOPS = {
-    'right_hip_yaw': ([-67.0, 67.0], 'Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg'),
-    'left_hip_yaw': ([-67.0, 67.0], 'Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg; '
-                                    'assumed = right (mirrored thigh) until checked'),
+    'right_hip_yaw': ([-48.5, 48.5], _TANGENTIAL + ': the J3 Spacer lobe runs under the J3 Hardstop arcs and stops on '
+                                     'the end tabs (measured -48.4 / +48.5)'),
+    'left_hip_yaw': ([-48.5, 48.5], _TANGENTIAL + ': the J3 Spacer lobe runs under the J3 Hardstop arcs and stops on '
+                                    'the end tabs (+25.5 / -71.5 from its 23 deg-yawed CAD pose)'),
+    'left_knee': ([-3.7, 157.6], _TANGENTIAL + ': hyperextension: Top Shin Brackets on the R-F / R-R-J4 Hardstops '
+                                 '(r 38-41 mm); flexion: the shin casings on the lower thigh casing (r 70 mm), printed '
+                                 'shells first (the J4 Hardstops at 159.6)'),
+    'right_knee': ([-3.7, 157.6], _TANGENTIAL + ': as the left knee (measured on both)'),
+    'left_hip_roll': ([-16.8, 162.0], _TANGENTIAL + ': outward (+): the J2 Left Hardstop (r 42 mm); inward: the upper '
+                                      'thigh casing on the hip block casing (r 77 mm), printed shells first (the URDF '
+                                      'meshes have no casings: -37.6)'),
+    'right_hip_roll': ([-16.8, 162.0], _TANGENTIAL + ': assumed = the robot-left hip roll (mirrored) until checked'),
+}
+# Hip pitch: Onshape agrees with the mesh sweep within 0.5 deg (the J1 Spacer lug in the J1 Outer Plate slot, r 34.7
+# mm), so the sweep's values stay; the note adds what Onshape showed.
+ONSHAPE_NOTES = {
+    'hip_pitch': '; Onshape: within 0.5 deg (J1 Spacer lug in the J1 Outer Plate slot). FLAG: the hip block Front/Back '
+                 'Casing may meet the lug at +/-72.5 deg (r 34, at the casing edge), before the slot: unconfirmed, '
+                 'check by eye. The right leg flexes only ~45 deg forward (the same stop part, rotated, not mirrored)',
 }
 CAD_NOTES = {
     'hip_pitch': 'CAD, not yet confirmed on hardware: a lug on the hip pitch link in an arc slot of the pelvis ring '
@@ -91,6 +110,8 @@ def cad_ranges(path=CAD_REPORT):
         ranges[name] = None if None in ends else [round(e['deg'], 1) for e in ends]
         if short in CAD_NOTES:
             notes[name] = CAD_NOTES[short]
+        if short in ONSHAPE_NOTES and name in notes:
+            notes[name] += ONSHAPE_NOTES[short]
         if name in ONSHAPE_STOPS:
             ranges[name], notes[name] = list(ONSHAPE_STOPS[name][0]), ONSHAPE_STOPS[name][1]
         hit = [(row.get(end) or {}).get('other') for end in ('lower', 'upper')]
@@ -184,7 +205,7 @@ def build():
         # contact with the OTHER leg standing at zero, before this joint's own stop (a rig with both legs on it)
         'cad_other_leg_contact_deg': cad_other,
         # hard-stop angles of the single-motor joints for leg_zero / the stop search (deg, [lower, upper]): the CAD
-        # stops (hip yaw: the Onshape J3 Hardstop, ONSHAPE_STOPS)
+        # stops (hip yaw, hip roll and the knee from the Onshape CAD, ONSHAPE_STOPS)
         'stop_reference_deg': {n: cad[n] for n in cad
                                if n.split('_', 1)[1] in CAD_STOP_JOINTS and cad[n] is not None},
     }

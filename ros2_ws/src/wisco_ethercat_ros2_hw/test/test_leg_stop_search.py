@@ -79,11 +79,16 @@ def test_plan_needs_the_folded_knee(setup):
     for name in ('right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee'):
         for end in ('lower', 'upper'):
             assert plan[name][end]['feasible'], (name, end, plan[name][end]['why'])
-    assert plan['right_hip_yaw']['upper']['stop'] == pytest.approx(67.0 * DEG)      # Onshape J3 Hardstop
+    assert plan['right_hip_yaw']['upper']['stop'] == pytest.approx(48.5 * DEG)      # Onshape J3 Hardstop
     # the CAD stops (2026-12-19): right hip pitch -124.8 (back) .. +45.1 (forward); the heavy end is now the back one
     assert plan['right_hip_pitch']['lower']['stop'] == pytest.approx(-124.8 * DEG)
     assert plan['right_hip_pitch']['lower']['gravity'] == pytest.approx(14.2, abs=0.5)
-    assert 'other leg' in plan['right_hip_roll']['lower']['note'] and '-17.6' in plan['right_hip_roll']['lower']['note']
+    # Onshape: the casings stop hip roll inward at -16.8, before the other leg's foot (-17.6): only a clearance note
+    assert 'only 0.8 deg past' in plan['right_hip_roll']['lower']['note']
+    import copy
+    t = copy.copy(table)
+    t.table = dict(table.table, cad_other_leg_contact_deg={'right_hip_roll': [-10.0, None]})
+    assert 'before this stop' in ss.plan(model, t, 'right', caps)['right_hip_roll']['lower']['note']
     # under the old 21.4 Nm X8 drive cap a straight leg could not be lifted to the stop: that is why the knee folds
     old = {m: (21.4 if 'ankle' not in m and 'yaw' not in m else c) for m, c in caps.items()}
     straight = ss.plan(model, table, 'right', old, knee_fold_deg=0.0)
@@ -168,7 +173,7 @@ def test_reference_and_final_calibrations_load(setup, tmp_path):
     hw = HardwareConfig(MODELS, str(side_table), urdf, calibration_file=path, template_file=TEMPLATE)
     lim = {j.name: j.position_limits for j in hw.joints}
     assert lim['right_hip_pitch'][0] == pytest.approx(start['right_hip_pitch'] - (169.9 + 10) * DEG)   # CAD span
-    assert lim['right_hip_yaw'][0] == pytest.approx(start['right_hip_yaw'] - (134 + 10) * DEG)      # Onshape stops
+    assert lim['right_hip_yaw'][0] == pytest.approx(start['right_hip_yaw'] - (97 + 10) * DEG)       # Onshape stops
     assert lim['right_ankle_motor_a'] == pytest.approx((0.3 - 60 * DEG, 0.3 + 60 * DEG))     # held: ss.HELD_WINDOW
     assert ref['hang_rad'] == start
     params = hw.controller_parameters()

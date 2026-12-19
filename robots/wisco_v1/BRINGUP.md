@@ -209,7 +209,7 @@ damped hold is still inside) until their zeros exist.
   (blocked). `leg_gravity collect` runs only inside `leg_autocal` (its guards); standalone it refuses.
 - Calibration windows never carry across frames or new zeros, and `legs.launch.py enable_motion:=true` refuses a
   motor with neither a zero nor a window. Unzeroed ankles are held at their measured position, never solved or posed.
-- Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search is opt-in (its whole +/-67 deg range: check the cable wrap).
+- Gravity holds ramp between poses (0.2 rad/s), never step. Hip yaw's stop search is opt-in (its whole +/-48.5 deg range: check the cable wrap).
 
 **Or the hand-held zero pose instead: `leg_autocal --side right --zeroing pose`** (`wisco_ethercat_ros2_hw/leg_autocal.py`). It runs the stages in
 order and stops at the first problem, with a test-log entry at the end:
@@ -356,36 +356,50 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   Passive ROM decides which one is right. Sign convention (pitch up = +) is to be confirmed in Phase 2. The 2026-12-18 right-leg hand sweep measured hip pitch at about
   182 deg and hip yaw at about 101 deg, against the design's 320 and 316. Those readings were taken during EtherCAT
   dropouts, so confirm them on a clean link before changing `DESIGN_RANGE_DEG`.
-- **CAD range of motion** (2026-12-19, `tools/cad_rom_sweep.py` on `robot.urdf`'s visual meshes,
-  `reports/cad_rom_both.json`, plus the Onshape hip yaw stop below). Each joint is swept alone with the others at
-  zero. In `legs.yaml` as `cad_range_deg`, and as the stop angles leg_zero and the stop search use
-  (`stop_reference_deg`), replacing the design ranges there:
+- **CAD range of motion** (2026-12-19). Two sources: `tools/cad_rom_sweep.py` on `robot.urdf`'s visual meshes
+  (`reports/cad_rom_both.json`), and an Onshape check of every leg joint in the current "Legs V2 Full Assembly"
+  (tangential-face sweep about each revolute mate's axis, CAD pose = zero, +/-1 deg). Onshape wins wherever it differs
+  (`make_leg_table.ONSHAPE_STOPS`): `robot.urdf`'s meshes predate it and lack the J3 Hardstop and the printed casings.
+  In `legs.yaml` as `cad_range_deg`, and as the stop angles leg_zero and the stop search use (`stop_reference_deg`):
 
-  | joint | right | left | limited by |
-  |---|---|---|---|
-  | hip pitch | -124.8 .. +45.1 | -45.0 .. +124.8 | a lug on the hip pitch link in an arc slot of the pelvis ring (designed stop, 170 deg of travel, mirrored left / right) |
-  | hip roll | -37.6 .. +165.8 | -37.8 .. +163.1 | hip roll link vs pelvis (in) and vs hip pitch link (out) |
-  | hip yaw | -67.0 .. +67.0 | -67.0 .. +67.0 (assumed) | **Onshape only**: the "J3 Hardstop" C plate (on the J3 Mount, upper thigh) stops a lobe of the "J3 Spacer" on the X6 output at its end tabs; +67.0 / -67.1 from straight, read from vertices (+/-2 deg); no Onshape mate has limits. The left (mirrored thigh) is assumed the same until checked |
-  | knee | -7.4 .. +158.8 | -7.3 .. +160.1 | shank vs thigh at both ends |
-  | ankle pitch | -26.0 .. +44.8 | (artifact) | link contact only: the URDF has no rods |
-  | ankle roll | -11.8 .. +11.1 | (artifact) | link contact only |
+  | joint | right | left | limited by | source |
+  |---|---|---|---|---|
+  | hip pitch | -124.8 .. +45.1 | -45.0 .. +124.8 | the J1 Spacer lug in the J1 Outer Plate slot (r 35 mm), 170 deg of travel; the same part rotated, not mirrored, left / right | meshes; Onshape within 0.5 deg |
+  | hip roll | -16.8 .. +162.0 (assumed) | -16.8 .. +162.0 | out (+): the J2 hardstop (r 42); in: the upper-thigh casing on the hip block casing (r 77) | Onshape, robot-left; right assumed mirrored |
+  | hip yaw | -48.5 .. +48.5 | -48.5 .. +48.5 | the J3 Spacer lobe runs under the J3 Hardstop's arcs (0.7 mm clear) and stops on the end tabs | Onshape, both |
+  | knee | -3.7 .. +157.6 | -3.7 .. +157.6 | hyperextension: Top Shin Brackets on the R-F / R-R-J4 Hardstops (r 38-41); flexion: the shin casings on the lower thigh casing (r 70), the J4 Hardstops at 159.6 | Onshape, both |
+  | ankle pitch | -26.0 .. +44.8 | (artifact) | link contact only (the URDF has no rods); the real range is the linkage's and the crank stops' | meshes |
+  | ankle roll | -11.8 .. +11.1 | (artifact) | link contact only | meshes |
 
-  - **Hip pitch is CAD only, not yet confirmed on hardware**: check that the right hip pitch stops about 45 deg forward.
-    Its 170 deg span agrees with the ~182 deg of the 2026-12-18 hand sweep (dropout-tainted).
-  - **The URDF's +/-160 deg hip pitch is physically impossible** per the CAD (-125..+45 right, -45..+125 left).
-    `robot.urdf` and `robot_numbers.yaml` keep their limits for now: training and sim use them, so changing them is a
-    separate decision for the user.
-  - **With both legs on the rig**, a hip roll inward search reaches the OTHER leg's foot at about -17.6 deg (other
-    leg at zero), before its own stop at -37.6. `leg_stop_search.plan` notes it on that end and leg_autocal prints
-    it. The search would take the foot for the stop; the two-stop span check (20 deg short) then refuses to write
-    that zero.
-  - The left ankle's meshes overlap the shank differently at zero, so its +/-2..9 deg CAD result is a model
-    artifact: left out of the table.
-  - **`robot.urdf`'s meshes predate the current Onshape CAD**: they lack the J3 Hardstop, so the mesh sweep found
-    no hip yaw stop at all (`make_leg_table.ONSHAPE_STOPS` adds it). The sweep can miss stops: re-export the URDF
-    from Onshape. The knee has "R-F-J4 Hardstop" / "R-R-J4 Hardstop" parts in Onshape too. Whether the sweep's knee
-    stops (-7.4 / +158.8, shank vs thigh at 34-40 mm from the axis) are those parts is not yet checked against Onshape.
-  - The 2026-12-18 hand sweep read hip yaw -40.4 .. +61.3 deg from hanging (101.7 deg span): inside +/-67, so it
-    probably did not reach the + stop.
-  - Hip yaw's stop search stays opt-in (`--stop-joints ... hip_yaw`): it turns the leg through its whole +/-67 deg
+  - **Printed casings are hit before the metal hardstops** in four places: hip roll inward (-16.8), knee flexion
+    (157.6, the J4 hardstops at 159.6), the lower ankle crank's + end (+22.0, its hardstop at +25.5) and maybe hip
+    pitch (below). The table's stop angles there are casing contacts. A stop search presses the shell (gravity + 5 Nm,
+    up to ~19 Nm): watch the casings, and stop the search if a shell flexes or cracks.
+  - **Hip pitch FLAG**: the hip block's Front/Back Casing faces may meet the J1 Spacer lug at +/-72.5 deg (r 34, at the
+    casing's outer edge), before the slot: left -44.5 .. +72.5, right -72.5 .. +44.5 if the shells really reach there.
+    Unconfirmed: check by eye. The right leg flexes only ~45 deg forward (same stop part, rotated, not mirrored).
+    Not yet confirmed on hardware either: check that the right hip pitch stops about 45 deg forward.
+  - **The URDF's +/-160 deg hip pitch is physically impossible** per the CAD (-125..+45 right, -45..+125 left; hip yaw
+    +/-48.5, not +/-158). `robot.urdf` and `robot_numbers.yaml` keep their limits for now: training and sim use them,
+    so changing them is a separate decision for the user.
+  - **The other leg**: hip roll inward meets the other leg's foot (standing at zero) at about -17.6 deg, 0.8 deg past
+    its own (casing) stop at -16.8. With both legs on the rig, keep the other leg clear. `leg_stop_search.plan` notes
+    it.
+  - The 2026-12-18 hand sweep read hip yaw -40.4 .. +61.3 deg from hanging (101.7 deg span): fits the 97 deg CAD span
+    to within the hand sweep's accuracy (taken during EtherCAT dropouts).
+  - Hip yaw's stop search stays opt-in (`--stop-joints ... hip_yaw`): it turns the leg through its whole +/-48.5 deg
     range and up to about 15 deg past the first stop it meets, so check the cable wrap first.
+  - The left ankle's meshes overlap the shank differently at zero, so its +/-2..9 deg mesh result is a model artifact:
+    left out of the table. Onshape, foot vs shin only (rods and screws left out): -49.1 .. +91 relative to the
+    assembly's foot pose. That is informational: the linkage and the crank stops set the real ankle range.
+  - **Ankle crank stops (`crank_stops_rad`) are still empty.** Onshape (robot-left shin, about each X4 crank axis,
+    relative to the assembly's foot): upper crank (motor a) -5.3 / +124.9 on the U-ankleact-hardstop; lower crank
+    (motor b) -118.1 on the L-ankleact-hardstop, and +22.0 on the shin casing before its hardstop at +25.5. These do
+    not fit `linkage.json`'s crank frame (0 = the crank as drawn at the zero pose). Taken as they are, the upper
+    crank's -5.3 stop would limit the left ankle's pitch to about -6..+45 deg at roll 0 (or -31..+2 with the sign
+    flipped). The spans, though, match the crank travel `linkage.json` needs over the URDF ankle box (upper crank:
+    130.2 vs 130.5 deg), shifted by about 45-49 deg. So the assembly's foot (or crank) is probably not at
+    `linkage.json`'s zero pose: a foot pitched about 35-38 deg down would shift the cranks by about that much.
+    To do: measure each stop as the crank-ball direction's rotation (right-hand, about `axis_dir` (-1, 0, 0)) from
+    the direction `linkage.json` draws: left crank a at y -27.4 / z -5.9 mm from its axis, crank b at y +27.5 /
+    z -5.0 mm. Measure the robot-RIGHT shin too: `linkage.json`'s right cranks are drawn differently, not mirrored.

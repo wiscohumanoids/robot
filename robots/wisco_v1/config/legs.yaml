@@ -214,14 +214,14 @@ cad_range_deg:
   - -124.8
   - 45.1
   right_hip_roll: &id008
-  - -37.6
-  - 165.8
+  - -16.8
+  - 162.0
   right_hip_yaw: &id009
-  - -67.0
-  - 67.0
+  - -48.5
+  - 48.5
   right_knee: &id010
-  - -7.4
-  - 158.8
+  - -3.7
+  - 157.6
   right_ankle_pitch:
   - -26.0
   - 44.8
@@ -232,24 +232,37 @@ cad_range_deg:
   - -45.0
   - 124.8
   left_hip_roll: &id012
-  - -37.8
-  - 163.1
+  - -16.8
+  - 162.0
   left_hip_yaw: &id013
-  - -67.0
-  - 67.0
+  - -48.5
+  - 48.5
   left_knee: &id014
-  - -7.3
-  - 160.1
+  - -3.7
+  - 157.6
 cad_range_notes:
   right_hip_pitch: 'CAD, not yet confirmed on hardware: a lug on the hip pitch link in an arc slot of the pelvis ring (170
-    deg of travel, mirrored left / right)'
-  right_hip_yaw: Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg
+    deg of travel, mirrored left / right); Onshape: within 0.5 deg (J1 Spacer lug in the J1 Outer Plate slot). FLAG: the hip
+    block Front/Back Casing may meet the lug at +/-72.5 deg (r 34, at the casing edge), before the slot: unconfirmed, check
+    by eye. The right leg flexes only ~45 deg forward (the same stop part, rotated, not mirrored)'
+  right_hip_roll: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: assumed = the robot-left hip roll (mirrored)
+    until checked'
+  right_hip_yaw: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: the J3 Spacer lobe runs under the J3 Hardstop
+    arcs and stops on the end tabs (measured -48.4 / +48.5)'
+  right_knee: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: as the left knee (measured on both)'
   right_ankle_pitch: 'link contact only (foot / pitch link vs shank): the URDF has no rods'
   right_ankle_roll: 'link contact only (foot vs shank): the URDF has no rods'
   left_hip_pitch: 'CAD, not yet confirmed on hardware: a lug on the hip pitch link in an arc slot of the pelvis ring (170
-    deg of travel, mirrored left / right)'
-  left_hip_yaw: Onshape J3 Hardstop vs J3 Spacer lobe; not in robot.urdf meshes; +/-2 deg; assumed = right (mirrored thigh)
-    until checked
+    deg of travel, mirrored left / right); Onshape: within 0.5 deg (J1 Spacer lug in the J1 Outer Plate slot). FLAG: the hip
+    block Front/Back Casing may meet the lug at +/-72.5 deg (r 34, at the casing edge), before the slot: unconfirmed, check
+    by eye. The right leg flexes only ~45 deg forward (the same stop part, rotated, not mirrored)'
+  left_hip_roll: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: outward (+): the J2 Left Hardstop (r 42 mm); inward:
+    the upper thigh casing on the hip block casing (r 77 mm), printed shells first (the URDF meshes have no casings: -37.6)'
+  left_hip_yaw: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: the J3 Spacer lobe runs under the J3 Hardstop arcs
+    and stops on the end tabs (+25.5 / -71.5 from its 23 deg-yawed CAD pose)'
+  left_knee: 'Onshape tangential-face sweep, CAD pose = zero, +/-1 deg: hyperextension: Top Shin Brackets on the R-F / R-R-J4
+    Hardstops (r 38-41 mm); flexion: the shin casings on the lower thigh casing (r 70 mm), printed shells first (the J4 Hardstops
+    at 159.6)'
 cad_other_leg_contact_deg:
   right_hip_roll:
   - -17.6

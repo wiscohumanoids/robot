@@ -99,8 +99,12 @@ def plan(model, table, side, drive_caps, knee_fold_deg=KNEE_FOLD_DEG, margin_nm=
             cap = min(worst + margin_nm, limit)
             ok = worst + margin_nm <= limit
             hit = (other_leg.get(name) or [None, None])[0 if end == 'lower' else 1]
+            first = hit is not None and (hit * DEG > stop if end == 'lower' else hit * DEG < stop)
             note = ('with the other leg on the rig (standing at zero) its foot is hit at %+.1f deg, before this stop '
-                    '(%+.1f): the span check then rejects the zero' % (hit, stop / DEG)) if hit is not None else ''
+                    '(%+.1f): the span check then rejects the zero' % (hit, stop / DEG)) if first else ''
+            if hit is not None and not first and abs(hit * DEG - stop) < 2 * DEG:
+                note = ('the other leg\'s foot (standing at zero) is only %.1f deg past this stop: keep it clear'
+                        % abs(hit - stop / DEG))
             ends[end] = {'stop': stop, 'cap': cap, 'gravity': worst, 'feasible': ok, 'note': note,
                          'why': '' if ok else 'needs %.1f Nm (gravity %.1f + margin %.1f), the drive cap allows %.1f'
                          % (worst + margin_nm, worst, margin_nm, limit)}

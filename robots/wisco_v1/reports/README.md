@@ -8,7 +8,8 @@
   overlap (at least 12 mm) count as coaxial (flange, bearing, pin) and are ignored.
   `../tools/make_leg_table.py` turns it into `cad_range_deg`, `cad_other_leg_contact_deg` and `stop_reference_deg` in
   `../config/legs.yaml`.
-- **The URDF's meshes predate the current Onshape CAD.** They lack the hip yaw "J3 Hardstop", so this sweep reports
-  hip yaw free in +/-180 deg, while Onshape stops it at +/-67 deg (`make_leg_table.ONSHAPE_STOPS` overrides it). A
-  stop missing from the meshes is missing here too: re-export `robot.urdf` from Onshape, then re-run the sweep. The
-  knee's Onshape "J4 Hardstop" parts are still to be checked against the sweep's knee stops.
+- **The URDF's meshes predate the current Onshape CAD.** They lack the hip yaw "J3 Hardstop" and the printed casings,
+  so this sweep reports hip yaw free in +/-180 deg (Onshape: +/-48.5), hip roll inward at -37.6 (Onshape: -16.8, casing
+  on casing) and the knee at -7.4 / +158.8 (Onshape: -3.7 / +157.6). `make_leg_table.ONSHAPE_STOPS` overrides those
+  with the Onshape check (BRINGUP.md, open items). A stop missing from the meshes is missing here too: re-export
+  `robot.urdf` from Onshape, then re-run the sweep.
