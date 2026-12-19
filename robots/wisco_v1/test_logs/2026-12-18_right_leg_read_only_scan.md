@@ -63,3 +63,8 @@ position, 0x606C velocity, 0x6077 torque, 0x200B first encoder value, 0x200A vol
 six reads 1 s apart). Positions need process data (OP, drives disabled): `legs.launch.py side:=right master:=0`
 (feedback only) and the passive tools on /joint_states. `leg_soem monitor` also failed once with "Failed to upload SDO:
 Input/output error", most likely from a concurrent `ethercat upload` on the same drive; uploads now retry.
+
+**Update 2026-12-18 (preflight, code at 52cbc87):** `legs_calib.sh leg_soem scan --side right --igh 0`:
+"preflight: OK", exit 0. 0x6075 ok on all six (X8 24880 vs 24890 expected). 0x608F: X6-60 131072 ok, both X4-36
+262144 ok; the three X8-150s do not have 0x608F, so their `counts_per_rev` (131072) still needs a measured move under
+the feedback launch. PDO mapping: 0x1601 (8 entries) and 0x1A02 (10 entries) match on all six drives.

@@ -80,11 +80,13 @@ user, logged in `test_logs/`.
 - [ ] Fill in each motor's `serial`.
 - [x] 0x6075 rated current on the right leg: X6-60 and X4-36 match; X8-150 read 24880 mA = the datasheet's 17.6 A rms,
       table corrected (it had a derived 14.48 A). Left leg: check with `scan`.
+- [x] Right leg preflight passed 2026-12-18: 0x6075, PDO maps (0x1601, 0x1A02) and the X6/X4 encoder resolution match.
 - [ ] `leg_soem scan` preflight passes on both legs: firmware is newer than arm01's (X8 2026083101, X6/X4 2026090302),
       so the drives' RxPDO 0x1601 / TxPDO 0x1A02 entries and the 0x2000/0x2001 gain objects must match what
       `hardware_config.py` configures **before any enable**; 0x608F (encoder resolution) against `counts_per_rev`.
-- [ ] X8-150 `counts_per_rev`: the datasheet lists a 17/19-bit dual encoder. Confirm with 0x608F and a measured 90 deg
-      hand move in `monitor` (131072 vs 524288 counts) before zeroing.
+- [ ] X8-150 `counts_per_rev`: the datasheet lists a 17/19-bit dual encoder and the drives have no 0x608F. Measure it:
+      move hip pitch / roll / knee a known 90 deg by hand under `leg_rom monitor` (feedback launch): it must read
+      90 deg (22.5 or 360 deg means counts_per_rev is wrong). Before zeroing.
 
 ### Phase 3: passive ROM (HW, drives disabled)
 - [ ] `leg_rom passive`: move every joint to both stops by hand. Ankles and waist are reported as pitch/roll
