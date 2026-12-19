@@ -98,6 +98,10 @@ user, logged in `test_logs/`.
 - [ ] Fill in `crank_stops_rad` (CAD) in `tools/make_leg_table.py`; regenerate `legs.yaml`.
 - [ ] `leg_zero stops --side left` / `right`: hips and knee on their stops, ankle cranks on their actuator stops.
 - [ ] `leg_zero check --side ...`: flat-foot jig and the four ankle stops agree within 1 deg; else `leg_zero fit`.
+- [ ] **Zeros survive a power cycle:** after zeroing, power the drives off and on, restart the launch, hold the zero
+      pose again: every joint must read 0 within 0.5 deg (`leg_rom monitor`). Uncalibrated right-leg readings at rest
+      were hip pitch -477, hip roll +326, knee +267 deg (multi-turn counts, or counts_per_rev off): a zero that moves
+      at power-on is useless.
 - [ ] Repeat passive ROM with the zeros applied.
 
 ### Phase 5: powered checks, one joint at a time (HW, leg hanging on a gantry)
