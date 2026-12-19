@@ -59,6 +59,7 @@ def leg_defaults(description_share):
         'use_mock_hardware': 'false',
         'enable_motion': 'false',   # feedback only until asked
         'gate_motion': 'true',      # enable_motion gates mit mode too (not only arm mode)
+        'dc_sync': 'true',          # false: the ESI's SM-synchron mode (no SYNC0), see BRINGUP.md open items
     }
 
 
@@ -84,11 +85,13 @@ def generate_launch_description():
                                       description='with side:=left|right: the IgH master that leg is on'))
 
     def setup(context):
-        from wisco_ethercat_ros2_hw.leg_lines import write_in_use
+        from wisco_ethercat_ros2_hw.leg_lines import write_in_use, write_launch_info
         arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
         launch_args = {k: LaunchConfiguration(k) for k in passthrough}
         side, master = arg('side') or 'both', arg('master')
         launch_args['joints_file'] = side_table(arg('joints_file'), side, master or None)
+        with open(launch_args['joints_file']) as f:
+            write_launch_info(yaml.safe_load(f), arg('enable_motion').lower() in ('1', 'true', 'yes', 'on'))
         calib = arg('calibration_file')
         write_in_use(calib)
         include = IncludeLaunchDescription(

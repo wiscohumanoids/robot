@@ -294,6 +294,23 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   - Both launches write control word 0 every cycle (feedback), or step it 0x06 -> 0x07 -> 0x0F (powered), once the
     slave reports OP. So the open question is whether the drives are really in OP and taking the RxPDO in those
     cases. Read `ethercat slaves -m N` and the launch log's `STATE:` / `operational` lines while it happens.
+- **A drive that ignores its commands** (the Pi, 2026-12-18). On a powered launch, a random drive (none on some
+  launches, one or two on others) reports operation enabled with a full working counter, while its own 0x2000 /
+  0x2001 / 0x6071 / 0x607A (read over SDO) stay at their startup values. The domain carries the right values every
+  cycle. It ignores every MIT command: J1 sat at 0 deg with a 54 deg lead and 27 Nm feedforward. Its PDO, SM and
+  watchdog setup match the working drives.
+  - **Detection, in every powered tool:** under the controller's damped hold, each drive's 0x2001 (kd × 1000) must
+    read its damping × 1000. `leg_soem.require_commands_reach_drives` does this read before anything is commanded
+    (in leg_demo, the leg_autocal powered stages and leg_rom powered). Motor-to-drive mapping comes from
+    `~/.ros/wisco_legs_launch.yaml`, which legs.launch.py writes.
+  - **Leading hypothesis: DC SYNC0 phase.** The vendored `ec_master.cpp` (as upstream) sets each slave's SYNC0 shift
+    to `interval - (CLOCK_MONOTONIC % interval)` at the moment that slave is configured. So every drive's SYNC0 lands
+    at its own random phase of the 1 ms cycle on every launch, and the phase of the controller manager's loop is
+    random too. A drive whose SYNC0 coincides with its frame's arrival, within the Pi's jitter, may reject the
+    outputs and still stay in OP. That would match "random drive per launch, sometimes none".
+  - **Test:** `legs.launch.py ... dc_sync:=false` runs the ESI's SM-synchron mode (no SYNC0; outputs taken when
+    the frame arrives). If ten powered launches in a row all pass the 0x2001 check, make that the legs' default.
+    If not, compare each drive's SYNC0 start time (`ethercat reg_read -p K 0x0990 8`) against which drive ignores.
 - **Stopping on bus loss** means the hardware deactivates: the masters stop sending frames, and every drive on both
   lines faults through its SM watchdog (100 ms, guessed) and drops torque. The legs go limp, so they must hang on the
   gantry until a hold-on-loss behaviour is decided.

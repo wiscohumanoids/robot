@@ -129,6 +129,8 @@ def test_dc_sync_and_torque_cap(tmp_path):
     assert a['assign_activate'] == 0x0300
     assert channel(a, 'rpdo', 0x6072)['default'] == 480
     assert channel(b, 'rpdo', 0x6072)['default'] == 100
+    hw.dc_sync = False                          # legs.launch.py dc_sync:=false: SM-synchron for this launch
+    assert 'assign_activate' not in hw.slave_config(hw.joints[0])
 
 
 def test_arm_mode_maps_torque_offset_in_1603(tmp_path):

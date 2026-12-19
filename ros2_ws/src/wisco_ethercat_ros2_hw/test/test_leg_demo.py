@@ -58,6 +58,13 @@ def test_demo_refuses_before_moving():
     with pytest.raises(ld.DemoRefused, match='outside its window'):
         ld.run_demo(leg, searcher, 'right', moved, 10.0, ask=lambda p: 'YES', log=lambda *_: None)
     assert sim.commands == 0
+
+    def ignoring():
+        raise RuntimeError('right_hip_pitch ignores its commands: 0x2001 (kd x1000) reads 0')
+    with pytest.raises(ld.DemoRefused, match='ignores its commands'):
+        ld.run_demo(leg, searcher, 'right', cal, 10.0, ask=lambda p: 'YES', log=lambda *_: None,
+                    check_drives=ignoring)
+    assert sim.commands == 0
     sim.status = {m: 0x0250 for m in spec.motors}         # drives not enabled
     with pytest.raises(ld.DemoRefused, match='not enabled'):
         ld.run_demo(leg, searcher, 'right', cal, 10.0, ask=lambda p: 'YES', log=lambda *_: None)

@@ -185,6 +185,8 @@ class HardwareConfig:
             raise ConfigError('Unknown calibration coordinate_frame')
         self.calibration = calibration
         self.auto_state_transitions = True
+        # False: no DC assign-activate, the drives run the ESI's SM-synchron mode (outputs taken on the SM2 event).
+        self.dc_sync = True
 
         self.defaults = models.get('defaults', {})
         self.models = models.get('models', {})
@@ -364,7 +366,7 @@ class HardwareConfig:
         # error 2 sent the drive back to INIT, which the bus-lost check reads as the whole
         # bus going down and stopped the arm. A gripper fault needs a drive power cycle.
         dc = int(self.defaults.get('dc_assign_activate', 0))
-        if dc and joint.pdo_profile != 'legacy':
+        if dc and self.dc_sync and joint.pdo_profile != 'legacy':
             cfg['assign_activate'] = dc
         cfg['sdo'] = [{'index': 0x6060, 'sub_index': 0, 'type': 'int8',
                        'value': self.mode_of_operation}] + list(joint.drive_gain_sdos)

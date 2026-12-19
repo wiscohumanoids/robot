@@ -61,6 +61,31 @@ def read_in_use(path=IN_USE_FILE):
     return True, (value or None)
 
 
+LAUNCH_FILE = os.path.expanduser(os.environ.get('WISCO_LEGS_LAUNCH', '~/.ros/wisco_legs_launch.yaml'))
+
+
+def write_launch_info(table, enable_motion, path=LAUNCH_FILE):
+    """legs.launch.py: which IgH master and bus position each motor of the running launch is on (after side:= /
+    master:=), so the tools can read the drives over SDO while it runs."""
+    import time
+    import yaml
+    data = {'time': time.time(), 'enable_motion': bool(enable_motion),
+            'motors': {r['name']: {'master': int(r.get('master', 0)), 'position': int(r['bus_position'])}
+                       for r in table['joints']}}
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w') as f:
+        yaml.safe_dump(data, f, sort_keys=False)
+
+
+def read_launch_info(path=LAUNCH_FILE):
+    """What write_launch_info recorded, or None."""
+    import yaml
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return yaml.safe_load(f) or None
+
+
 PREFLIGHT_FILE = os.path.expanduser(os.environ.get('WISCO_LEGS_PREFLIGHT', '~/.ros/wisco_legs_preflight.yaml'))
 PREFLIGHT_MAX_AGE_S = 24 * 3600
 

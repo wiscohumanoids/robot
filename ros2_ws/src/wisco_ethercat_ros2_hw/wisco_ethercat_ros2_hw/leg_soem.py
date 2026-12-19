@@ -267,6 +267,32 @@ def _hexe(e):
     return '0x%04X:%d/%d' % e
 
 
+def _igh_run(args):
+    import subprocess
+    res = subprocess.run(['ethercat', *args], capture_output=True, text=True, timeout=5)
+    if res.returncode:
+        raise RuntimeError(res.stderr.strip() or 'ethercat %s failed' % ' '.join(args))
+    return res.stdout
+
+
+def igh_upload(run, master, k, index, sub, kind, tries=3):
+    """One object of drive k on IgH master `master` by `ethercat upload` (SDO; also while a launch runs on it)."""
+    args = ['upload', '-m', str(master), '-p', str(k), '-t', kind, '0x%04x' % index, str(sub)]
+    for attempt in range(tries):
+        try:
+            out = run(args)
+            break
+        except RuntimeError as e:
+            # another `ethercat upload` on the same drive mailbox at the same moment fails with an I/O error:
+            # retry; an object the drive does not have fails every time (and the caller says so)
+            if attempt == tries - 1 or 'Input/output error' not in str(e):
+                raise
+            time.sleep(0.05 * (attempt + 1))
+    if kind == 'string':
+        return out.strip()
+    return int(out.split()[-1], 0)
+
+
 class IghLine(SoemLine):
     """The same read-only line through an IgH master that is installed but IDLE (no legs.launch.py on it): every
     value by `ethercat upload -m MASTER` (SDO, as arm_stack/calib/commission.py). Nothing is ever downloaded."""
@@ -287,32 +313,56 @@ class IghLine(SoemLine):
         self._check_line(n, 'IgH master %d' % self.master_id,
                          [self.read_obj(k, 0x1018, 1, 'uint32') for k in range(n)])
 
-    @staticmethod
-    def _run(args):
-        import subprocess
-        res = subprocess.run(['ethercat', *args], capture_output=True, text=True, timeout=5)
-        if res.returncode:
-            raise RuntimeError(res.stderr.strip() or 'ethercat %s failed' % ' '.join(args))
-        return res.stdout
+    _run = staticmethod(_igh_run)
 
     def read_obj(self, k, index, sub, kind, tries=3):
-        args = ['upload', '-m', str(self.master_id), '-p', str(k), '-t', kind, '0x%04x' % index, str(sub)]
-        for attempt in range(tries):
-            try:
-                out = self.run(args)
-                break
-            except RuntimeError as e:
-                # another `ethercat upload` on the same drive mailbox at the same moment fails with an I/O error:
-                # retry; an object the drive does not have fails every time (and the caller says so)
-                if attempt == tries - 1 or 'Input/output error' not in str(e):
-                    raise
-                time.sleep(0.05 * (attempt + 1))
-        if kind == 'string':
-            return out.strip()
-        return int(out.split()[-1], 0)
+        return igh_upload(self.run, self.master_id, k, index, sub, kind, tries)
 
     def close(self):
         pass
+
+
+TOOL_HOLD_KD = 1.0       # leg_stop_search.HOLD_KD: what a tool's own hold sends
+
+
+def rxpdo_problems(drives, accept_kd, upload):
+    """Drives that do not take their RxPDO. On the Pi (2026-12-18) a random drive per powered launch reported operation
+    enabled with a full working counter, while its own 0x2000 / 0x2001 / 0x6071 / 0x607A (read over SDO) stayed at their
+    startup values and it ignored every MIT command (J1 sat still with a 54 deg lead and 27 Nm feedforward). 0x2001 (PVT
+    kd x 1000) shows it without moving anything: under the controller's hold it must read the joint's damping x 1000.
+    drives: {motor: (master, position)}; accept_kd: {motor: [kd values that may be going out]};
+    upload(master, position, index, sub, kind) -> int. Returns [problem]."""
+    problems = []
+    for m, (master, pos) in drives.items():
+        want = sorted({int(round(1000.0 * kd)) for kd in accept_kd[m]})
+        try:
+            got = upload(master, pos, 0x2001, 0, 'int32')
+        except Exception as e:  # noqa: BLE001 - the CLI or the mailbox: report it, refuse
+            problems.append('%s: 0x2001 unreadable (%s)' % (m, e))
+            continue
+        if not any(abs(got - w) <= 1 for w in want):
+            problems.append('%s ignores its commands: 0x2001 (kd x1000) reads %d, the controller sends %s'
+                            % (m, got, ' or '.join(str(w) for w in want)))
+    return problems
+
+
+def require_commands_reach_drives(hw, motors, info=None, upload=None):
+    """Raise unless every motor's drive is taking the commands the controller sends (rxpdo_problems): call it with the
+    powered launch up and no tool command going out yet (the controller's damped hold), or right after a tool's
+    hold (TOOL_HOLD_KD). hw: the HardwareConfig of the launch (damping per joint); info: read_launch_info()."""
+    from .leg_lines import read_launch_info
+    info = info if info is not None else read_launch_info()
+    if not info or not all(m in (info.get('motors') or {}) for m in motors):
+        raise RuntimeError('cannot tell which IgH master / bus position the running launch drives: start '
+                           'legs.launch.py from this checkout (it records them in ~/.ros/wisco_legs_launch.yaml)')
+    damping = {j.name: j.damping for j in hw.joints}
+    drives = {m: (info['motors'][m]['master'], info['motors'][m]['position']) for m in motors}
+    upload = upload or (lambda master, k, index, sub, kind: igh_upload(_igh_run, master, k, index, sub, kind))
+    problems = rxpdo_problems(drives, {m: [damping[m], TOOL_HOLD_KD] for m in motors}, upload)
+    if problems:
+        raise RuntimeError('not commanding anything: %s. A drive can come up ignoring its RxPDO after a powered '
+                           'launch (the Pi, 2026-12-18): stop the launch, wait 3 s, start it again, and rerun.'
+                           % '; '.join(problems))
 
 
 def open_line(side, soem=None, igh=None, joints_file=None, calibration_file=None):

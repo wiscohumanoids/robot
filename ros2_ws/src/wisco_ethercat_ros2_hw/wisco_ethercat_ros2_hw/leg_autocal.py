@@ -399,6 +399,11 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                     raise StageFailed('not commanding anything: ' + '; '.join(problems))
                 hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), table.path,
                                     open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read())
+                from .leg_soem import require_commands_reach_drives
+                try:
+                    require_commands_reach_drives(hw, motors)      # every drive takes the controller's hold
+                except RuntimeError as e:
+                    raise StageFailed(str(e))
                 lims = ss.controller_limits(hw, motors)
                 srch = ss.Searcher(backend, motors, {j.name: j.model_name for j in hw.joints}, log=log, limits=lims)
                 return hw, lims, srch, {m: s.q for m, s in st.items()}

@@ -102,6 +102,7 @@ def _setup(context):
     # gate_motion (legs.launch.py): enable_motion also gates non-arm modes. Without it the drives are
     # never switched on (no automatic CiA402 transitions) and no command controller is spawned.
     gate_motion = _truthy(arg('gate_motion'))
+    config.dc_sync = _truthy(arg('dc_sync'))
     if config.control_mode == 'arm' or gate_motion:
         config.auto_state_transitions = enable_motion
     if gate_motion and enable_motion and not use_mock and config.unreferenced_joints():
@@ -240,6 +241,8 @@ def generate_launch_description():
                               description='Explicitly enable motors after passive commissioning'),
         DeclareLaunchArgument('gate_motion', default_value='false',
                               description='enable_motion also gates non-arm control modes (legs)'),
+        DeclareLaunchArgument('dc_sync', default_value='true',
+                              description='false: drives in SM-synchron mode (no DC SYNC0 assign-activate)'),
         DeclareLaunchArgument('demo', default_value='false',
                               description='Also start the demo command script for the mode'),
     ]

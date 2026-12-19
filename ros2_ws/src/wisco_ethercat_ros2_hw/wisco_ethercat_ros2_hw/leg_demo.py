@@ -7,8 +7,9 @@
 Needs `legs.launch.py side:=<side> master:=N enable_motion:=true` running (the relative reference, or a calibration,
 loaded: the launch refuses motion otherwise).
 
-What it does: reads where the leg hangs now; refuses unless every drive is enabled and fault-free and every motor is
-inside its calibration window (the controller would clamp a target outside it); asks for a typed YES; then moves ONLY
+What it does: reads where the leg hangs now; refuses unless every drive is enabled and fault-free, every drive is
+taking its commands (its 0x2001 kd read over SDO, leg_soem.require_commands_reach_drives) and every motor is inside its
+calibration window (the controller would clamp a target outside it); asks for a typed YES; then moves ONLY
 hip pitch, slowly (0.1 rad/s), by --lift-deg from where it is (no zero is used), holds it, and brings it back. Only
 hip pitch: its encoder scale is confirmed (a 90 deg hand swing read 96 deg). Hip roll's and the knee's are not yet:
 the 2026-12-18 sweep that suggested 4x ran during EtherCAT dropouts (BRINGUP.md, Phase 2). Until they are confirmed,
@@ -84,13 +85,20 @@ def _ready(backend, calib, side, lift_deg):
     return st
 
 
-def run_demo(backend, searcher, side, calib, cap_nm, lift_deg=12.0, hold_s=3.0, ask=input, log=print):
+def run_demo(backend, searcher, side, calib, cap_nm, lift_deg=12.0, hold_s=3.0, ask=input, log=print,
+             check_drives=None):
     """The demo on a live backend; returns {start_deg, peak_deg, back_deg}. Raises DemoRefused before moving anything.
-    lift_deg > 0 = forward (hip pitch positive), < 0 = backward."""
+    lift_deg > 0 = forward (hip pitch positive), < 0 = backward. check_drives(): raises RuntimeError unless every
+    drive takes its commands (leg_soem.require_commands_reach_drives), before anything is commanded."""
     if not 0.0 < abs(lift_deg) <= MAX_LIFT_DEG:
         raise DemoRefused('--lift-deg must be nonzero and within +/-%.0f' % MAX_LIFT_DEG)
     joint = '%s_hip_pitch' % side
     st = _ready(backend, calib, side, lift_deg)
+    if check_drives is not None:
+        try:
+            check_drives()
+        except RuntimeError as e:
+            raise DemoRefused(str(e))
     ans = ask('\nDEMO: %s goes %.0f deg %s from where it hangs (%.2f rad/s), holds %.0f s and comes back; every '
               'other joint held where it is; push capped at %.1f Nm. Leg hanging free, nobody near it, someone at '
               'the e-stop. Ctrl-C brings it back early. Type YES to move: ' % (
@@ -160,7 +168,9 @@ def main(argv=None):   # pragma: no cover - moves the robot
         calib_path or 'none', joint, gravity, cap))
     t0 = time.monotonic()
     try:
-        out = run_demo(backend, searcher, args.side, calib, cap, args.lift_deg, args.hold_s)
+        from .leg_soem import require_commands_reach_drives
+        out = run_demo(backend, searcher, args.side, calib, cap, args.lift_deg, args.hold_s,
+                       check_drives=lambda: require_commands_reach_drives(hw, spec.motors))
     except DemoRefused as e:
         sys.exit('refused: %s' % e)
     print('done in %.0f s: %s from %+.1f to %+.1f deg and back to %+.1f' % (

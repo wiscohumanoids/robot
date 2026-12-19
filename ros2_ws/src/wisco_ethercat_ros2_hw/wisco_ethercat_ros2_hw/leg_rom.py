@@ -933,6 +933,11 @@ def main(argv=None):   # pragma: no cover - needs the robot
         hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), args.joints_file or
                             os.path.join(wisco_dir(), 'config', 'legs.yaml'),
                             open(os.path.join(wisco_dir(), 'urdf', 'legs.urdf')).read())
+        from .leg_soem import require_commands_reach_drives
+        try:
+            require_commands_reach_drives(hw, spec.motors)        # before anything is commanded
+        except RuntimeError as e:
+            sys.exit('refused: %s' % e)
         searcher = ss.Searcher(backend, spec.motors, {j.name: j.model_name for j in hw.joints},
                                speed=args.speed, limits=ss.controller_limits(hw, spec.motors))
         start = {m: s.q for m, s in backend.read().items()}

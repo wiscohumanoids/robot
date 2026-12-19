@@ -310,3 +310,42 @@ def test_live_table_redraws_in_place():
     assert text.count('\x1b[3A') == 1                    # second draw moves back up over the 3 lines
     assert all(len(line) <= 80 for line in LiveTable.rows_text(rows))
     assert '+12 cnt' in text and '-0.25 deg' in text and '0x0250' in text
+
+
+def test_rxpdo_check_finds_a_drive_that_ignores_its_commands(tmp_path):
+    sys.path.insert(0, os.path.join(ROOT, 'test'))
+    from test_legs_config import LEGS, LEGS_URDF, MODELS
+    # The Pi, 2026-12-18: a random drive per powered launch reported operation enabled but kept its own 0x2001 at the
+    # startup 0 and ignored every MIT command. Under the controller's hold 0x2001 must read damping x 1000.
+    from wisco_ethercat_ros2_hw.hardware_config import HardwareConfig
+    from wisco_ethercat_ros2_hw.leg_lines import read_launch_info, select_side, write_launch_info
+    with open(LEGS) as f:
+        table = select_side(yaml.safe_load(f), 'right', 0)
+    path = str(tmp_path / 'launch.yaml')
+    write_launch_info(table, True, path=path)
+    info = read_launch_info(path)
+    assert info['enable_motion'] and info['motors']['right_knee'] == {'master': 0, 'position': 3}
+    hw = HardwareConfig(MODELS, LEGS, open(LEGS_URDF).read())
+    motors = [r['name'] for r in table['joints']]
+    kd = {j.name: j.damping for j in hw.joints}
+    assert [kd[m] for m in motors] == [2.0, 2.0, 1.0, 2.0, 0.5, 0.5]
+    regs = {(0, k): int(1000 * kd[m]) for k, m in enumerate(motors)}
+    reads = []
+
+    def upload(master, k, index, sub, kind):
+        reads.append((master, k, index))
+        return regs[(master, k)]
+    leg_soem.require_commands_reach_drives(hw, motors, info, upload)              # the controller's hold
+    assert {r[2] for r in reads} == {0x2001} and len(reads) == 6
+    regs = {key: 1000 for key in regs}                                            # a tool's own hold (kd 1)
+    leg_soem.require_commands_reach_drives(hw, motors, info, upload)
+    regs[(0, 0)] = 0                                                              # J1 ignores its RxPDO
+    with pytest.raises(RuntimeError, match='right_hip_pitch ignores its commands: 0x2001 .* reads 0'):
+        leg_soem.require_commands_reach_drives(hw, motors, info, upload)
+
+    def broken(master, k, index, sub, kind):
+        raise RuntimeError('ethercat: command not found')
+    with pytest.raises(RuntimeError, match='unreadable'):
+        leg_soem.require_commands_reach_drives(hw, motors, info, broken)
+    with pytest.raises(RuntimeError, match='legs.launch.py from this checkout'):
+        leg_soem.require_commands_reach_drives(hw, motors, {'motors': {}}, upload)
