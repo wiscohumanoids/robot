@@ -166,3 +166,43 @@ def test_stops_hips_and_knee_only(table):
     zeros = lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False,
                          joints=['right_knee'])
     assert list(zeros) == ['right_knee']
+
+
+def test_pose_zeroing_hips_knee_and_flat_foot_ankles(table):
+    rng = np.random.default_rng(9)
+    true_zero = {m: float(rng.uniform(-0.4, 0.4)) for m in table.rows}
+    leg = SimLeg(table, true_zero, {})
+    targets = lz.pose_targets(table, 'left')
+    assert set(targets) == set(table.side_motors('left'))
+    assert all(v == 0.0 for k, v in targets.items() if 'ankle' not in k)
+    jitter = iter([0.002, -0.002])
+
+    def operator(prompt):
+        if 'hold it' in prompt:
+            e = next(jitter)
+            for m, t in targets.items():
+                leg.q[m] = t + e
+        return ''
+    zeros = lz.run_pose(table, leg, 'left', {}, ask=operator, log=lambda *_: None)
+    for m in targets:
+        assert zeros[m] == pytest.approx(true_zero[m], abs=1e-9), m
+    # the ankle motors then read the linkage's flat-foot crank angles: the check passes at the flat pose
+    mech = table.mechanism('left_ankle')
+    for m, t in targets.items():
+        leg.q[m] = t                                   # the foot back exactly flat
+    reading = [leg.q[m] + true_zero[m] - zeros[m] for m in table.mechs['left_ankle']['motors']]
+    assert mech.joint_angles(np.array(reading), guess=(0.0, 0.0)) == pytest.approx([0.0, 0.0], abs=1e-6)
+
+
+def test_pose_zeroing_refuses_an_unrepeated_pose(table):
+    leg = SimLeg(table, {}, {})
+    jitter = iter([0.0, 0.03])
+
+    def operator(prompt):
+        if 'hold it' in prompt:
+            e = next(jitter)
+            for m in table.side_motors('right'):
+                leg.q[m] = e
+        return ''
+    with pytest.raises(RuntimeError, match='did not repeat'):
+        lz.run_pose(table, leg, 'right', {}, ask=operator, ankles=False)

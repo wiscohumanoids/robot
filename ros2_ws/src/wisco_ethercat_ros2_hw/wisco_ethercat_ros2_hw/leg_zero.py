@@ -273,6 +273,52 @@ def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print, joint
     return zeros
 
 
+POSE_REPEAT = 0.5 * DEG         # a hand-held jig pose repeats worse than a steel stop
+ZERO_POSE_TEXT = ('hanging straight down from the hip, knee straight, foot flat in the jig, toes pointing straight '
+                  'forward (check thigh and shin with a level or plumb line)')
+
+
+def pose_targets(table, side, joints=None, ankles=True):
+    """{motor: true motor angle} at the zero pose: 0 for the single joints, and for the ankle motors the crank angle
+    linkage.json draws at pitch = roll = 0 (0 by construction, scaled by the motor's direction)."""
+    out = {}
+    for j in table.single_joints(side):
+        if not joints or j in joints:
+            out[j] = 0.0
+    if ankles:
+        for mech_name, mech in table.mechs.items():
+            if mech_name.startswith(side + '_'):
+                th = table.mechanism(mech_name).motor_angles((0.0, 0.0))
+                for motor, t, d in zip(mech['motors'], th, mech.get('motor_directions', [1, 1])):
+                    out[motor] = float(t) / d
+    return out
+
+
+def run_pose(table, reader, side, seeds, joints=None, ankles=True, ask=input, log=print):
+    """Zero the leg from the zero pose (jig): the operator holds it there twice, re-placing it in between; the two
+    captures must agree within POSE_REPEAT. Returns {motor: zero}. Hips have no reachable hard stop on the gantry
+    (+/-160 deg), so this is how they are zeroed; the ankles' flat-foot pose zeros both motors without the crank-stop
+    angles."""
+    targets = pose_targets(table, side, joints, ankles)
+    caps = []
+    for k in range(2):
+        ask('%s leg (%d of 2): hold it %s, keep it still, then press Enter ' % (side, k + 1, ZERO_POSE_TEXT))
+        caps.append(reader.positions())
+        if k == 0:
+            ask('  let go / move the leg away from the pose, then press Enter ')
+    zeros = {}
+    for m, true in targets.items():
+        a, b = caps[0][m], caps[1][m]
+        if abs(a - b) > POSE_REPEAT:
+            raise RuntimeError('%s: the zero pose did not repeat within %.1f deg (%.2f vs %.2f deg). Nothing saved.'
+                               % (m, POSE_REPEAT / DEG, a / DEG, b / DEG))
+        zeros[m] = float(seeds.get(m, 0.0)) + 0.5 * (a + b) - true
+        moved = zeros[m] - float(seeds.get(m, 0.0))
+        if abs(moved) > STOP_TOL and seeds.get(m) is not None:
+            log('  NOTE %s: zero moved %.2f deg from the previous calibration' % (m, moved / DEG))
+    return zeros
+
+
 ANKLE_CHECK_POSES = ('flat', 'pitch_up', 'pitch_down', 'roll_in', 'roll_out')
 
 
@@ -311,7 +357,9 @@ def check_poses(table, mech_name):
 
 def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('step', choices=['stops', 'check', 'fit'])
+    ap.add_argument('step', choices=['pose', 'stops', 'check', 'fit'],
+                    help='pose: zero from the zero pose (hips, knee, flat-foot ankles); stops: from hard stops '
+                         '(knee, ankle cranks); check / fit: the ankle linkage check')
     ap.add_argument('--side', choices=['left', 'right'], required=True)
     ap.add_argument('--joints-file', default=None)
     ap.add_argument('--calibration', default=None, help='calibration the readings use (default: newest)')
@@ -379,6 +427,14 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
         reader = _R()
         capture_states(backend.read, motors, samples=2, spacing=0.0)       # fails fast: enabled / no data
     print('reading with calibration: %s' % (calib or 'none (raw encoder zeros)'))
+    if args.step == 'pose':
+        zeros = run_pose(table, reader, args.side, seeds, joints=args.joint or None, ankles=not args.no_ankles)
+        path = write_calibration(table, zeros, previous=calib, extra={'zeroing': {'method': 'zero pose (jig)',
+                                                                                  'motors': sorted(zeros)}})
+        print(path)
+        if not sdo:
+            print('Restart legs.launch.py so it loads %s before the next step.' % os.path.basename(path))
+        return 0
     if args.step == 'stops':
         ankles = not args.no_ankles
         if ankles:

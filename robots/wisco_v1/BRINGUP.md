@@ -133,8 +133,11 @@ data running: by SDO in PRE-OP every position, velocity, torque and temperature 
 ```bash
 ros2 launch wisco_ethercat_ros2_hw legs.launch.py side:=right master:=0      # enable_motion stays false
 python3 -m wisco_ethercat_ros2_hw.leg_rom monitor --side right                # move each joint: right row, sign?
-python3 -m wisco_ethercat_ros2_hw.leg_zero stops --side right                 # hips + knee (ankles skipped until
-                                                                              # crank_stops_rad is filled in)
+python3 -m wisco_ethercat_ros2_hw.leg_zero pose --side right                  # all 6 motors from the zero pose:
+                                                                              # leg straight down, foot flat, toes
+                                                                              # forward (level / plumb), twice
+# optional cross-checks later: leg_zero stops --side right --joint right_knee (knee hyperextension stop, -5 deg);
+# ankle crank stops once crank_stops_rad is filled in
 # restart the launch (it loads the new calibration version), then:
 python3 -m wisco_ethercat_ros2_hw.leg_rom passive --side right --duration 120
 ```
@@ -144,7 +147,11 @@ calibration it loaded in `~/.ros/wisco_legs_calibration_in_use`; `leg_zero` star
 launch after every new calibration version. `--igh` / `--soem` on the position tools refuse a line whose positions all
 read 0.
 
-**1. Zeroing, `leg_zero`** (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
+**1. Zeroing, `leg_zero`.** `pose` first: the hips have no hard stop a hanging leg can reach on the gantry (their
+design stops are near +/-160 deg), so every motor is zeroed from the zero pose, held twice (re-placed in between,
+must repeat within 0.5 deg). With the foot flat the ankle motors read the cranks' zero-pose angles, so `pose` zeros
+them too without the crank-stop angles. `stops` is the cross-check where a stop is reachable (knee, ankle cranks).
+ (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
 `zero_from_hits`; the arm's powered stop search is not ported: a hanging leg is heavy and nothing here moves a motor).
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
   0.25 deg); the zero puts the contact at `stop_reference_deg` (the design ranges until the CAD contact angles are
