@@ -316,8 +316,10 @@ def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print, joint
         if not ankles or not mech_name.startswith(side + '_'):
             continue
         stops = table.crank_stops(mech_name)
-        for motor, stop, d in zip(mech['motors'], stops, mech.get('motor_directions', [1, 1])):
-            hits = seat_twice(reader, motor, '%s: crank of %s on its actuator stop' % (mech_name, motor), ask)
+        hints = mech.get('crank_stop_hint') or [None, None]
+        for motor, stop, d, hint in zip(mech['motors'], stops, mech.get('motor_directions', [1, 1]), hints):
+            hits = seat_twice(reader, motor, '%s: crank of %s on its actuator stop%s' % (
+                mech_name, motor, ' (move the foot %s until the crank stops)' % hint if hint else ''), ask)
             zeros[motor] = ankle_motor_zero(seeds.get(motor, 0.0), hits, stop, d, motor, log)
     return zeros
 

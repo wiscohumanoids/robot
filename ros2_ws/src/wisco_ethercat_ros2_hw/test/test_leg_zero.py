@@ -60,6 +60,7 @@ def test_stops_recover_true_zeros(table):
         # put the named motor's joint (or crank) on its stop, the second time a hair different (within repeat)
         name = prompt.split(':')[0].split(' at ')[0].split(' (')[0]
         if 'crank of' in prompt:
+            assert 'move the foot' in prompt                    # legs.yaml crank_stop_hint: which way to go
             motor = prompt.split('crank of ')[1].split(' ')[0]
             mech = name
             k = table.mechs[mech]['motors'].index(motor)
@@ -115,8 +116,41 @@ def test_fit_recovers_zero_and_rod_errors(table):
 
 def test_crank_stops_required():
     t = lz.LegTable()
+    mech = t.mechs['left_ankle']
+    saved = mech['crank_stops_rad']
+    mech['crank_stops_rad'] = [None, None]
     with pytest.raises(ValueError, match='crank_stops_rad'):
         t.crank_stops('left_ankle')
+    mech['crank_stops_rad'] = saved
+
+
+def test_crank_stops_from_onshape_are_reachable_metal_ends():
+    """legs.yaml's crank stops (Onshape, 2026-12-19): each motor is zeroed on one end of its crank's range, the seated
+    end is a metal stop, and the linkage reaches it continuously from the flat foot (no branch jump)."""
+    import numpy as np
+    t = lz.LegTable()
+    for name, mech in t.mechs.items():
+        stops = t.crank_stops(name)
+        m = t.mechanism(name)
+        for k, (stop, rng, seat, metal) in enumerate(zip(stops, mech['crank_stop_ranges_deg'],
+                                                         mech['crank_stop_seat'], mech['crank_stop_metal'])):
+            end = 0 if seat == 'lower' else 1
+            assert stop == pytest.approx(math.radians(rng[end]), abs=1e-6), (name, k)
+            assert metal[end], (name, k)                                      # never zeroed on a printed shell
+            reached = False
+            for ang in np.arange(0, 360, 5) * DEG:                            # walk out from the flat foot
+                prev = m.motor_angles((0.0, 0.0))
+                for r in np.arange(0.5, 60, 0.5) * DEG:
+                    th = m.motor_angles((r * math.cos(ang), r * math.sin(ang)))
+                    if np.max(np.abs(th - prev)) > 5 * DEG:
+                        break
+                    if (th[k] <= stop) if seat == 'lower' else (th[k] >= stop):
+                        reached = True
+                        break
+                    prev = th
+                if reached:
+                    break
+            assert reached, (name, k, math.degrees(stop))
 
 
 def test_calibration_versions_load_in_hardware_config(table):

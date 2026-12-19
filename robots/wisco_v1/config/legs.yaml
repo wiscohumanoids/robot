@@ -132,8 +132,27 @@ mechanisms:
     - 1
     - 1
     crank_stops_rad:
-    - null
-    - null
+    - -0.816814
+    - -1.21824
+    crank_stop_ranges_deg:
+    - - -46.8
+      - 83.4
+    - - -69.8
+      - 70.3
+    crank_stop_seat:
+    - lower
+    - lower
+    crank_stop_metal:
+    - - true
+      - true
+    - - true
+      - false
+    crank_stop_hint:
+    - toe down ~26 deg with the outer edge up ~19 deg
+    - toe up ~46 deg with the outer edge up ~10 deg
+    crank_stop_ends:
+    - both on the U-ankleact-hardstop
+    - '- on the L-ankleact-hardstop; + on the R Shin Casing (printed, its hardstop at +73.8)'
   right_ankle:
     motors:
     - right_ankle_motor_a
@@ -145,8 +164,27 @@ mechanisms:
     - 1
     - 1
     crank_stops_rad:
-    - null
-    - null
+    - 1.24791
+    - -1.455605
+    crank_stop_ranges_deg:
+    - - -65.5
+      - 71.5
+    - - -83.4
+      - 46.6
+    crank_stop_seat:
+    - upper
+    - lower
+    crank_stop_metal:
+    - - false
+      - true
+    - - true
+      - true
+    crank_stop_hint:
+    - toe down ~25 deg with the outer edge up ~20 deg
+    - toe down ~32 deg with the inner edge up ~14 deg
+    crank_stop_ends:
+    - + on the Left leg bottom hardstop; - on the R Shin Casing (printed, its hardstop at -72.6)
+    - both on the Left leg top hardstop (the L Shin Casing would be at -93.0)
 joint_limits_rad:
   left_hip_pitch:
   - -2.79253

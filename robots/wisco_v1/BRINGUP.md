@@ -113,7 +113,8 @@ user, logged in `test_logs/`.
       the model is kept.
 
 ### Phase 4: zeroing (HW, drives disabled; see Calibration)
-- [ ] Fill in `crank_stops_rad` (CAD) in `tools/make_leg_table.py`; regenerate `legs.yaml`.
+- [x] `crank_stops_rad` filled in from Onshape (2026-12-19, `make_leg_table.CRANK_STOPS`); `leg_zero check` then
+      validates them (+/-2 deg from the CAD; `linkage.json` is 1-4 deg off the CAD at its foot pose).
 - [ ] `leg_zero stops --side left` / `right`: hips and knee on their stops, ankle cranks on their actuator stops.
 - [ ] `leg_zero check --side ...`: flat-foot jig and the four ankle stops agree within 1 deg; else `leg_zero fit`.
 - [ ] **Zeros survive a power cycle:** after zeroing, power the drives off and on, restart the launch, hold the zero
@@ -162,7 +163,7 @@ python3 -m wisco_ethercat_ros2_hw.leg_zero pose --side right                  # 
                                                                               # leg straight down, foot flat, toes
                                                                               # forward (level / plumb), twice
 # optional cross-checks later: leg_zero stops --side right --joint right_knee (knee hyperextension stop, -5 deg);
-# ankle crank stops once crank_stops_rad is filled in
+# ankle crank stops (crank_stops_rad, filled in 2026-12-19)
 # restart the launch (it loads the new calibration version), then:
 python3 -m wisco_ethercat_ros2_hw.leg_rom passive --side right --duration 120
 ```
@@ -245,8 +246,8 @@ them too without the crank-stop angles. `stops` is the cross-check where a stop 
  (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and `zero_from_hits`.)
 - `stops`: each single-motor joint is seated by hand on one hard stop, twice (the readings must agree within
   0.25 deg); the zero puts the contact at `stop_reference_deg`, the CAD stops (open items: CAD range of motion). Each ankle MOTOR's crank is seated on its actuator stop (the ankleact-hardstop) and zeroed at the CAD crank
-  angle, `mechanisms.*.crank_stops_rad`. **These are not filled in yet**; the tool refuses to zero the ankles without
-  them. Zeroed motors read 0 with the crank where `linkage.json` draws it at the zero pose (foot flat), which is what
+  angle, `mechanisms.*.crank_stops_rad` (Onshape; the prompt says which way to move the foot,
+  `crank_stop_hint`). Zeroed motors read 0 with the crank where `linkage.json` draws it at the zero pose (foot flat), which is what
   ParallelLinkageController expects.
 - `check`: the operator holds the foot flat in the jig, then against each ankle stop (pitch up/down, roll in/out).
   The motor readings go through `linkage.py` to pitch/roll and are compared with the known pose (1 deg tolerance).
@@ -371,9 +372,10 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   | ankle pitch | -26.0 .. +44.8 | (artifact) | link contact only (the URDF has no rods); the real range is the linkage's and the crank stops' | meshes |
   | ankle roll | -11.8 .. +11.1 | (artifact) | link contact only | meshes |
 
-  - **Printed casings are hit before the metal hardstops** in four places: hip roll inward (-16.8), knee flexion
-    (157.6, the J4 hardstops at 159.6), the lower ankle crank's + end (+22.0, its hardstop at +25.5) and maybe hip
-    pitch (below). The table's stop angles there are casing contacts. A stop search presses the shell (gravity + 5 Nm,
+  - **Printed casings are hit before the metal hardstops** in five places: hip roll inward (-16.8), knee flexion
+    (157.6, the J4 hardstops at 159.6), the left ankle's crank b + end (+70.3, its hardstop at +73.8), the right
+    ankle's crank a - end (-65.5, its hardstop at -72.6), and maybe hip pitch (below). Neither ankle motor is zeroed on
+    a casing end. The table's stop angles there are casing contacts. A stop search presses the shell (gravity + 5 Nm,
     up to ~19 Nm): watch the casings, and stop the search if a shell flexes or cracks.
   - **Hip pitch FLAG**: the hip block's Front/Back Casing faces may meet the J1 Spacer lug at +/-72.5 deg (r 34, at the
     casing's outer edge), before the slot: left -44.5 .. +72.5, right -72.5 .. +44.5 if the shells really reach there.
@@ -390,16 +392,25 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   - Hip yaw's stop search stays opt-in (`--stop-joints ... hip_yaw`): it turns the leg through its whole +/-48.5 deg
     range and up to about 15 deg past the first stop it meets, so check the cable wrap first.
   - The left ankle's meshes overlap the shank differently at zero, so its +/-2..9 deg mesh result is a model artifact:
-    left out of the table. Onshape, foot vs shin only (rods and screws left out): -49.1 .. +91 relative to the
-    assembly's foot pose. That is informational: the linkage and the crank stops set the real ankle range.
-  - **Ankle crank stops (`crank_stops_rad`) are still empty.** Onshape (robot-left shin, about each X4 crank axis,
-    relative to the assembly's foot): upper crank (motor a) -5.3 / +124.9 on the U-ankleact-hardstop; lower crank
-    (motor b) -118.1 on the L-ankleact-hardstop, and +22.0 on the shin casing before its hardstop at +25.5. These do
-    not fit `linkage.json`'s crank frame (0 = the crank as drawn at the zero pose). Taken as they are, the upper
-    crank's -5.3 stop would limit the left ankle's pitch to about -6..+45 deg at roll 0 (or -31..+2 with the sign
-    flipped). The spans, though, match the crank travel `linkage.json` needs over the URDF ankle box (upper crank:
-    130.2 vs 130.5 deg), shifted by about 45-49 deg. So the assembly's foot (or crank) is probably not at
-    `linkage.json`'s zero pose: a foot pitched about 35-38 deg down would shift the cranks by about that much.
-    To do: measure each stop as the crank-ball direction's rotation (right-hand, about `axis_dir` (-1, 0, 0)) from
-    the direction `linkage.json` draws: left crank a at y -27.4 / z -5.9 mm from its axis, crank b at y +27.5 /
-    z -5.0 mm. Measure the robot-RIGHT shin too: `linkage.json`'s right cranks are drawn differently, not mirrored.
+    left out of the table. The linkage and the crank stops set the real ankle range (below).
+  - **Ankle crank stops** (Onshape, 2026-12-19, both shins; `make_leg_table.CRANK_STOPS` -> `mechanisms.*`). In
+    `linkage.json`'s crank frame (right-hand about `axis_dir` (-1, 0, 0), 0 = the crank ball as it draws it): the
+    crank's offset in the CAD (its feet are parked ~32 deg toe-down: robot-left pitch -31.9 / roll -4.1, robot-right
+    -32.6 / -9.2) plus a tangential-face sweep from there; +/-1 deg plus ~+/-1 deg for the ball direction.
+
+    | crank | range (deg) | ends | zeroed on (the foot pose that reaches it first) |
+    |---|---|---|---|
+    | left a (upper X4) | -46.8 .. +83.4 | both on the U-ankleact-hardstop | -46.8: toe down ~26, outer edge up ~19 |
+    | left b (lower X4) | -69.8 .. +70.3 | - L-ankleact-hardstop; **+ the R Shin Casing** (hardstop at +73.8) | -69.8: toe up ~46, outer edge up ~10 |
+    | right a (upper) | -65.5 .. +71.5 | + the Left leg bottom hardstop; **- the R Shin Casing** (hardstop at -72.6) | +71.5: toe down ~25, outer edge up ~20 |
+    | right b (lower) | -83.4 .. +46.6 | both on the Left leg top hardstop | -83.4: toe down ~32, inner edge up ~14 |
+
+    Each motor is zeroed on the metal end nearest the flat foot (+ roll = outer edge up on both legs). The upper crank's
+    toe-down end sets the ankle's toe-down limit (about -31 deg at roll 0, as the URDF says).
+    **`linkage.json` against the CAD**: at the CAD's foot pose the model puts crank a 4.3 deg and crank b 0.9-1.5 deg off
+    the measured crank angles, on both legs (equivalently, the CAD's crank angles solve to a foot 1-1.5 deg off in
+    pitch and 3.4-3.8 deg off in roll). The motor zeros don't depend on that (the stops are measured from the drawn ball
+    direction), but pitch / roll computed through `linkage.py` may be a few degrees off: run `leg_zero check` (flat
+    jig + ankle stops), and `fit` (motor zeros and rod lengths) if it disagrees.
+    Onshape, foot vs shin only (rods and screws left out), robot-left from flat: pitch -81.0 .. +59.1, outside the
+    design 35 / 45: informational.

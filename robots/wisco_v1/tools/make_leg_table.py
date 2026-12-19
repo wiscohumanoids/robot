@@ -95,6 +95,45 @@ CAD_NOTES = {
 }
 
 
+# Ankle crank stops (Onshape, 2026-12-19): per crank (motor a = crank 0 = upper X4, b = crank 1 = lower), both ends in
+# linkage.json's crank frame (right-hand about axis_dir (-1, 0, 0), 0 = the crank ball as linkage.json draws it): the
+# crank's offset in the CAD (its feet sit ~32 deg toe-down) plus a tangential-face sweep from there; +/-1 deg sweep,
+# +/-1 deg ball direction. `seat`: the end leg_zero zeroes the motor on, the metal stop nearest the flat foot; `hint`:
+# the foot pose that reaches it first (linkage.json; + roll = outer edge up on both legs). linkage.json against the
+# CAD at its foot pose: crank a 4.3 deg off, crank b 1-1.5 deg, on both legs (BRINGUP.md): `leg_zero check` / `fit`.
+CRANK_STOPS = {
+    'left_ankle': [
+        {'deg': [-46.8, 83.4], 'metal': [True, True], 'seat': 'lower',
+         'hint': 'toe down ~26 deg with the outer edge up ~19 deg', 'ends': 'both on the U-ankleact-hardstop'},
+        {'deg': [-69.8, 70.3], 'metal': [True, False], 'seat': 'lower',
+         'hint': 'toe up ~46 deg with the outer edge up ~10 deg',
+         'ends': '- on the L-ankleact-hardstop; + on the R Shin Casing (printed, its hardstop at +73.8)'},
+    ],
+    'right_ankle': [
+        {'deg': [-65.5, 71.5], 'metal': [False, True], 'seat': 'upper',
+         'hint': 'toe down ~25 deg with the outer edge up ~20 deg',
+         'ends': '+ on the Left leg bottom hardstop; - on the R Shin Casing (printed, its hardstop at -72.6)'},
+        {'deg': [-83.4, 46.6], 'metal': [True, True], 'seat': 'lower',
+         'hint': 'toe down ~32 deg with the inner edge up ~14 deg',
+         'ends': 'both on the Left leg top hardstop (the L Shin Casing would be at -93.0)'},
+    ],
+}
+
+
+def crank_block(mech):
+    """The crank-stop keys of one ankle mechanism in legs.yaml."""
+    cs = CRANK_STOPS[mech]
+    return {
+        # crank angle (rad, linkage frame) the motor is zeroed at, seated on that crank's `seat` end (leg_zero stops)
+        'crank_stops_rad': [round(math.radians(c['deg'][0 if c['seat'] == 'lower' else 1]), 6) for c in cs],
+        'crank_stop_ranges_deg': [list(c['deg']) for c in cs],
+        'crank_stop_seat': [c['seat'] for c in cs],
+        'crank_stop_metal': [list(c['metal']) for c in cs],      # [lower end, upper end]: a metal hardstop (else a casing)
+        'crank_stop_hint': [c['hint'] for c in cs],
+        'crank_stop_ends': [c['ends'] for c in cs],
+    }
+
+
 def cad_ranges(path=CAD_REPORT):
     """({joint: [lower, upper] deg or None}, {joint: note}, {joint: [lower, upper] other-leg contact deg or None}) from
     the CAD sweep. The left ankle is left out: its meshes overlap the shank differently at zero, so its +/-2 deg is a
@@ -190,13 +229,12 @@ def build():
         'mit_max_kd': 3.0,
         'joints': rows,
         # two-motor mechanisms: motors -> joints through linkage.json (the ROM tool reports pitch/roll)
-        'mechanisms': {'%s_ankle' % s: {'motors': ['%s_ankle_motor_a' % s, '%s_ankle_motor_b' % s],
-                                        'joints': Mechanism('%s_ankle' % s).joints,
-                                        'motor_directions': [1, 1],
-                                        # crank angle (rad, linkage frame, 0 = crank as drawn at the zero pose) at
-                                        # contact with each motor's ankleact-hardstop: read it from the Onshape Shin
-                                        # Parts and fill it in here; leg_zero refuses to zero the ankles without it
-                                        'crank_stops_rad': [None, None]} for s in SIDES},
+        # crank_stops_rad: the crank angle (rad, linkage frame, 0 = the crank as drawn at the zero pose) each motor is
+        # zeroed at, seated on its actuator hardstop (CRANK_STOPS: Onshape, both ends, which end, how to get there)
+        'mechanisms': {'%s_ankle' % s: dict({'motors': ['%s_ankle_motor_a' % s, '%s_ankle_motor_b' % s],
+                                             'joints': Mechanism('%s_ankle' % s).joints,
+                                             'motor_directions': [1, 1]}, **crank_block('%s_ankle' % s))
+                       for s in SIDES},
         'joint_limits_rad': {n: list(limits[n][:2]) for n in design},
         'design_range_deg': design,
         # the CAD range of motion (reports/cad_rom_both.json), deg [lower, upper]; null = no stop within +/-180
