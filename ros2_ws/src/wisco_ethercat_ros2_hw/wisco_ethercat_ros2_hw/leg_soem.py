@@ -97,13 +97,13 @@ class SoemLine:
         from .hardware_config import HardwareConfig
         from .leg_rom import wisco_dir
         root = wisco_dir()
-        pkg = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        from .leg_lines import package_file
         joints_file = joints_file or os.path.join(root, 'config', 'legs.yaml')
-        models_file = models_file or os.path.join(pkg, 'config', 'actuator_models.yaml')
+        models_file = models_file or package_file('config', 'actuator_models.yaml')
         with open(os.path.join(root, 'urdf', 'legs.urdf')) as f:
             urdf = f.read()
         self.hw = HardwareConfig(models_file, joints_file, urdf, calibration_file=calibration_file,
-                                 template_file=os.path.join(pkg, 'config', 'drive_pdo_template.yaml'))
+                                 template_file=package_file('config', 'drive_pdo_template.yaml'))
         self.side = side
         line = 0 if side == 'left' else 1
         self.joints = [j for j in self.hw.joints if j.master == line]          # bus order

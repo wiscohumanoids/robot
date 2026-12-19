@@ -370,8 +370,8 @@ def run(args, ask=input, log=print):   # pragma: no cover - drives the robot (th
                         raise StageFailed('the launch must run the relative reference stops_reference wrote (it '
                                           'runs %s)' % (calib or 'no calibration'))
                     start = {m: float(v) for m, v in com['start_rad'].items()}
-                    pkg = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    hw = HardwareConfig(os.path.join(pkg, 'config', 'actuator_models.yaml'), table.path,
+                    from .leg_lines import package_file
+                    hw = HardwareConfig(package_file('config', 'actuator_models.yaml'), table.path,
                                         open(os.path.join(lz.wisco_dir(), 'urdf', 'legs.urdf')).read())
                     caps = ss.drive_caps(hw, motors)
                     plan_ = ss.plan(lg.LegModel(), table, side, caps)

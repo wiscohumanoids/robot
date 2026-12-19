@@ -96,3 +96,23 @@ def require_preflight(side, path=PREFLIGHT_FILE, now=None, max_age_s=PREFLIGHT_M
     if now - float(rec.get('time', 0)) > max_age_s:
         raise RuntimeError('the %s leg preflight is older than %d h: run `leg_soem scan` again'
                            % (side, max_age_s // 3600))
+
+
+PACKAGE = 'wisco_ethercat_ros2_hw'
+
+
+def package_file(*parts):
+    """A file the package installs to its share (config/actuator_models.yaml, ...): the ament index's share first (what
+    the launch reads, with or without --symlink-install), else the source tree (running from a checkout). Not
+    relative to __file__ alone: installed, that is site-packages, which has no config/."""
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        path = os.path.join(get_package_share_directory(PACKAGE), *parts)
+        if os.path.exists(path):
+            return path
+    except Exception:  # noqa: BLE001 - no ament index (checkout without ROS) or the package is not installed
+        pass
+    source = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), *parts)
+    if os.path.exists(source):
+        return source
+    raise FileNotFoundError('%s: not in the %s share nor the source tree' % (os.path.join(*parts), PACKAGE))

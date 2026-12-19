@@ -195,3 +195,27 @@ def test_preflight_gate(tmp_path):
         leg_lines.require_preflight('right', path=f, now=1000.0 + 25 * 3600)
     with pytest.raises(RuntimeError, match='no preflight for the left'):
         leg_lines.require_preflight('left', path=f, now=1001.0)
+
+
+def test_package_file_prefers_the_installed_share(tmp_path, monkeypatch):
+    """Installed (not --symlink-install), __file__ is in site-packages, which has no config/ (the Pi, 2026-12-18)."""
+    import types
+    from wisco_ethercat_ros2_hw import leg_lines
+    share = tmp_path / 'share' / 'wisco_ethercat_ros2_hw'
+    (share / 'config').mkdir(parents=True)
+    (share / 'config' / 'actuator_models.yaml').write_text('models: {}\n')
+    fake = types.ModuleType('ament_index_python.packages')
+    fake.get_package_share_directory = lambda name: str(share)
+    monkeypatch.setitem(sys.modules, 'ament_index_python.packages', fake)
+    assert leg_lines.package_file('config', 'actuator_models.yaml') == str(share / 'config' / 'actuator_models.yaml')
+    # not in the share (or no ament index): the source tree
+    assert leg_lines.package_file('config', 'drive_pdo_template.yaml') == os.path.join(ROOT, 'config',
+                                                                                      'drive_pdo_template.yaml')
+
+    def missing(name):
+        raise KeyError(name)
+    fake.get_package_share_directory = missing
+    assert leg_lines.package_file('config', 'actuator_models.yaml') == os.path.join(ROOT, 'config',
+                                                                                   'actuator_models.yaml')
+    with pytest.raises(FileNotFoundError):
+        leg_lines.package_file('config', 'nope.yaml')
