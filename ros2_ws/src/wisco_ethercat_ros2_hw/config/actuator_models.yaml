@@ -122,8 +122,8 @@ models:
     backdrive_torque_nm: 0.34
     backlash_arcmin: 15
     bringup_velocity_limit_rad_s: 1.0
-    bringup_effort_limit_nm: 20.0
-    max_torque_permille: 410          # 21.4 Nm: leg bring-up cap (was 500 at the old scale, same Nm)
+    bringup_effort_limit_nm: 72.0     # 60 % of the 120 Nm peak (user, 2026-12-18; was 20). legs.yaml rows carry
+    max_torque_permille: 1378         # 72.03 Nm, just above it (was 410 = 21.4 Nm); the same per leg row
     damping_nm_s_per_rad: 2.0
     k_stiction: 0.34
 

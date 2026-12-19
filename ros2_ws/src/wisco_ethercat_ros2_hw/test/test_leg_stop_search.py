@@ -80,9 +80,13 @@ def test_plan_needs_the_folded_knee(setup):
         for end in ('lower', 'upper'):
             assert plan[name][end]['feasible'], (name, end, plan[name][end]['why'])
     assert plan['right_hip_pitch']['upper']['gravity'] == pytest.approx(14.2, abs=0.5)
-    straight = ss.plan(model, table, 'right', caps, knee_fold_deg=0.0)
+    # under the old 21.4 Nm X8 drive cap a straight leg could not be lifted to the stop: that is why the knee folds
+    old = {m: (21.4 if 'ankle' not in m and 'yaw' not in m else c) for m, c in caps.items()}
+    straight = ss.plan(model, table, 'right', old, knee_fold_deg=0.0)
     assert not straight['right_hip_pitch']['upper']['feasible'] and 'drive cap allows' in \
         straight['right_hip_pitch']['upper']['why']
+    assert caps['right_hip_pitch'] == pytest.approx(72.0, abs=0.1)          # 60 % of the X8 peak (legs.yaml rows)
+    assert ss.plan(model, table, 'right', caps, knee_fold_deg=0.0)['right_hip_pitch']['upper']['feasible']
 
 
 def test_search_recovers_every_zero(setup):

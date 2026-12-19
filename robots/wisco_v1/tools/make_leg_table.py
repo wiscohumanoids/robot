@@ -32,6 +32,13 @@ SINGLE = ['hip_pitch', 'hip_roll', 'hip_yaw', 'knee']  # in assumed bus order, t
 MODEL_KEYS = {'X8-150': 'x8_150', 'X6-60': 'x6_60', 'X4-36': 'x4_36', 'X4-10': 'x4_10'}
 ANKLE_MODEL = 'x4_36'                                  # linkage_2x_X4-36
 MOTOR_MARGIN = math.radians(5.0)
+# Leg torque ceiling: a fraction of each model's datasheet peak (user, 2026-12-18: "we should be able to go to like 60%
+# of the peak torque"). Per leg row, so arm01's x6_60 / x4_36 joints keep their own bring-up limits: max_effort_nm is
+# the command controller's clamp, max_torque_permille the drive's fixed 0x6072 cap just above it. The tools' own push
+# caps (leg_stop_search, leg_demo: gravity + margin) stay what limits a move; this is the ceiling.
+PEAK_FRACTION = 0.6
+MODELS_FILE = os.path.join(HERE, '..', '..', 'ros2_ws', 'src', 'wisco_ethercat_ros2_hw', 'config',
+                           'actuator_models.yaml')
 # Design ranges from the Legs V2 assembly (user, 2026-12-18), deg [lower, upper] in URDF sign convention.
 # Ankle pitch: 45 up / 35 down; the URDF's lower end (-31.3 deg) is the linkage reach (BRINGUP.md).
 DESIGN_RANGE_DEG = {
@@ -67,17 +74,28 @@ def ankle_motor_ranges(mech, pitch, roll, n=25):
     return [(float(lo) - MOTOR_MARGIN, float(hi) + MOTOR_MARGIN) for lo, hi in zip(th.min(0), th.max(0))]
 
 
+def torque_limits(model):
+    """{max_effort_nm, max_torque_permille} for a leg row: PEAK_FRACTION of the model's peak torque, and the drive cap
+    the next per-mille step above it."""
+    effort = round(PEAK_FRACTION * float(model['peak_effort_nm']), 2)
+    return {'max_effort_nm': effort,
+            'max_torque_permille': int(math.floor(effort / float(model['effort_nm_per_permille']))) + 1}
+
+
 def build():
     limits = urdf_limits(os.path.join(HERE, 'robot.urdf'))
     with open(os.path.join(HERE, 'model', 'robot_numbers.yaml')) as f:
         numbers = yaml.safe_load(f)
+    with open(MODELS_FILE) as f:
+        models = yaml.safe_load(f)['models']
     rows, motors, design = [], [], {}
     for side, master in SIDES.items():
         for pos, short in enumerate(SINGLE):
             name = '%s_%s' % (side, short)
             lo, hi, eff, vel = limits[name]
-            rows.append({'name': name, 'master': master, 'bus_position': pos,
-                         'model': motor_model(numbers, name), 'direction': 1, 'serial': None})
+            model = motor_model(numbers, name)
+            rows.append(dict({'name': name, 'master': master, 'bus_position': pos,
+                              'model': model, 'direction': 1, 'serial': None}, **torque_limits(models[model])))
             motors.append((name, lo, hi, eff, vel))
             design[name] = DESIGN_RANGE_DEG[short]
         mech = Mechanism('%s_ankle' % side)
@@ -85,8 +103,9 @@ def build():
         ranges = ankle_motor_ranges(mech, limits[pj][:2], limits[rj][:2])
         for k, (suffix, (lo, hi)) in enumerate(zip('ab', ranges)):
             name = '%s_ankle_motor_%s' % (side, suffix)
-            rows.append({'name': name, 'master': master, 'bus_position': len(SINGLE) + k,
-                         'model': ANKLE_MODEL, 'direction': 1, 'serial': None})
+            rows.append(dict({'name': name, 'master': master, 'bus_position': len(SINGLE) + k,
+                              'model': ANKLE_MODEL, 'direction': 1, 'serial': None},
+                             **torque_limits(models[ANKLE_MODEL])))
             motors.append((name, lo, hi, 36.0, 10.0))
         design[pj] = DESIGN_RANGE_DEG['ankle_pitch']
         design[rj] = DESIGN_RANGE_DEG['ankle_roll']

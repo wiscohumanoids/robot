@@ -297,3 +297,20 @@ def test_read_waits_briefly_for_a_fresh_message():
     clock['t'] += 2.0
     arrivals.append((clock['t'] + 0.1, _JS(clock['t'] + 0.1, q=0.3)))     # the next one is 100 ms away
     assert b.read()['right_knee'].q == pytest.approx(0.3)
+
+
+def test_startup_waits_for_the_status_words():
+    """/dynamic_joint_states started after /joint_states: the first read reported every drive "not enabled" on a
+    running powered launch (the Pi, 2026-12-18)."""
+    from wisco_ethercat_ros2_hw.leg_rom import BusError
+    clock = {'t': 1000.0}
+    queue = [_JS(1000.0)]
+    arrivals = [(1001.5, _DJS()), (1001.5, _JS(1001.5))]
+    b = _backend(clock, queue, arrivals)
+    b._wait_feedback(60.0)
+    st = b.read()
+    assert st['right_knee'].status_word == 0x0237 and st['right_knee'].enabled
+
+    b = _backend({'t': 1000.0}, [])                            # nothing at all: the launch is not running
+    with pytest.raises(BusError, match='no /joint_states'):
+        b._wait_feedback(2.0)

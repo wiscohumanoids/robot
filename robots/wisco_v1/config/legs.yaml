@@ -28,72 +28,96 @@ joints:
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: left_hip_roll
   master: 0
   bus_position: 1
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: left_hip_yaw
   master: 0
   bus_position: 2
   model: x6_60
   direction: 1
   serial: null
+  max_effort_nm: 36.0
+  max_torque_permille: 1805
 - name: left_knee
   master: 0
   bus_position: 3
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: left_ankle_motor_a
   master: 0
   bus_position: 4
   model: x4_36
   direction: 1
   serial: null
+  max_effort_nm: 20.4
+  max_torque_permille: 1761
 - name: left_ankle_motor_b
   master: 0
   bus_position: 5
   model: x4_36
   direction: 1
   serial: null
+  max_effort_nm: 20.4
+  max_torque_permille: 1761
 - name: right_hip_pitch
   master: 1
   bus_position: 0
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: right_hip_roll
   master: 1
   bus_position: 1
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: right_hip_yaw
   master: 1
   bus_position: 2
   model: x6_60
   direction: 1
   serial: null
+  max_effort_nm: 36.0
+  max_torque_permille: 1805
 - name: right_knee
   master: 1
   bus_position: 3
   model: x8_150
   direction: 1
   serial: null
+  max_effort_nm: 72.0
+  max_torque_permille: 1378
 - name: right_ankle_motor_a
   master: 1
   bus_position: 4
   model: x4_36
   direction: 1
   serial: null
+  max_effort_nm: 20.4
+  max_torque_permille: 1761
 - name: right_ankle_motor_b
   master: 1
   bus_position: 5
   model: x4_36
   direction: 1
   serial: null
+  max_effort_nm: 20.4
+  max_torque_permille: 1761
 mechanisms:
   left_ankle:
     motors:

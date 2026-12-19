@@ -523,12 +523,23 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
             self.pub.publish(msg)
         self.keeper = CommandKeeper(publish)
         self._skew = None
-        deadline = time.monotonic() + (feedback_wait_s or self.FEEDBACK_WAIT_S)
+        self._wait_feedback(feedback_wait_s or self.FEEDBACK_WAIT_S)
+
+    STATUS_WAIT_S = 5.0      # /dynamic_joint_states can start after /joint_states
+
+    def _wait_feedback(self, timeout_s):
+        """Until /joint_states has every motor, then up to STATUS_WAIT_S more for their status words: until those
+        arrive read() reports status 0, i.e. every drive "not enabled" (leg_demo refused on a running powered launch,
+        the Pi, 2026-12-18)."""
+        end = self._now() + timeout_s
         while not all(m in self.state for m in self.order):
             self._spin(0.1)
-            if time.monotonic() > deadline:
+            if self._now() > end:
                 missing = [m for m in self.order if m not in self.state]
                 raise BusError('no /joint_states for %s: is legs.launch.py running?' % ', '.join(missing))
+        end = self._now() + self.STATUS_WAIT_S
+        while not all(m in self.status for m in self.order) and self._now() < end:
+            self._spin(0.1)
 
     def _js(self, msg):
         # the message's own time: draining a backlog of old messages must not look fresh. Its offset from this node's
