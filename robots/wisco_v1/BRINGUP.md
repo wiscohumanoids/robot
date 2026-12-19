@@ -68,6 +68,8 @@ user, logged in `test_logs/`.
       their 6 drives in the order of `config/legs.yaml`.
 - [ ] Laptop over the USB Ethernet adapter: ROS domain and DDS settings, clock sync.
 - [ ] Log: kernel, IgH version, `ethercat slaves -m 0/1` output.
+- [x] Right leg line answers on the Pi (IgH master 0 for now, `enP4p65s0`): 6 drives in `legs.yaml` order, all
+      disabled (2026-12-18, `test_logs/2026-12-18_right_leg_read_only_scan.md`). Left leg line: to do.
 
 ### Phase 2: feedback only (HW, drives disabled)
 - [ ] `ros2 launch wisco_ethercat_ros2_hw legs.launch.py` (enable_motion defaults to false). Both lines reach OP at
@@ -75,8 +77,14 @@ user, logged in `test_logs/`.
 - [ ] Move each joint by hand. The right motor moves, the sign matches the URDF (`direction`), and
       `/joint_states` updates for every motor.
 - [ ] Unplug one line while both run: both hardware blocks report the loss and stop (expected FATAL in the log).
-- [ ] Fill in each motor's `serial`. Read 0x6075 rated current and compare it with `actuator_models.yaml`
-      (x8_150 is an estimate).
+- [ ] Fill in each motor's `serial`.
+- [x] 0x6075 rated current on the right leg: X6-60 and X4-36 match; X8-150 read 24880 mA = the datasheet's 17.6 A rms,
+      table corrected (it had a derived 14.48 A). Left leg: check with `scan`.
+- [ ] `leg_soem scan` preflight passes on both legs: firmware is newer than arm01's (X8 2026083101, X6/X4 2026090302),
+      so the drives' RxPDO 0x1601 / TxPDO 0x1A02 entries and the 0x2000/0x2001 gain objects must match what
+      `hardware_config.py` configures **before any enable**; 0x608F (encoder resolution) against `counts_per_rev`.
+- [ ] X8-150 `counts_per_rev`: the datasheet lists a 17/19-bit dual encoder. Confirm with 0x608F and a measured 90 deg
+      hand move in `monitor` (131072 vs 524288 counts) before zeroing.
 
 ### Phase 3: passive ROM (HW, drives disabled)
 - [ ] `leg_rom passive`: move every joint to both stops by hand. Ankles and waist are reported as pitch/roll
@@ -174,8 +182,15 @@ mode-5 law. The sim keeps the serial ankle (pitch and roll joints). Checked on s
   `master`.
 - **Drive order on each line is assumed** to be hip_pitch, hip_roll, hip_yaw, knee, ankle_motor_a, ankle_motor_b.
   Confirm with `ethercat slaves -m N` and fix `bus_position`.
-- **x8_150 model numbers** (hip pitch/roll, knee) are from the datasheet (Kt 2.97 Nm/Arms, rated 43 Nm). The rated
-  current (14.5 A) is derived from them. The encoder resolution and 0x6075 are not measured yet.
+- **x8_150 torque constant**: rated current is now confirmed (17.6 A rms, 0x6075 = 24880 mA), but the datasheet is
+  inconsistent on Kt: 2.97 Nm/Arms (used) gives 52 Nm at rated current, while its rated torque is 43 Nm (2.44 Nm/A).
+  That is an 18 % question on every X8 torque: `arm kt` on the bench rig settles it. The encoder resolution is
+  unconfirmed (see Phase 2).
+- **Master numbering on the Pi**: the right leg is on IgH master 0 (`enP4p65s0`) today, while `legs.yaml` (and the
+  launch) put right on master 1. The read-only tools take `--igh <master the Pi uses>` and `--side <leg>`, so they work
+  as wired; move the cable (or swap MASTER0/1_DEVICE) before `legs.launch.py`.
+- **The Pi has no internet**: `legs_calib.sh` runs `--igh` on the system python (numpy, scipy, pyyaml present);
+  `--soem` needs pysoem from offline wheels (`setup --wheels DIR`).
 - **Directions are all +1** until Phase 2 checks the signs.
 - **Ankle motor ranges** in `urdf/legs.ros2_control.xacro` are the linkage's motor angles over the URDF ankle box,
   plus a margin. The real actuator stops are found in Phase 3/4.

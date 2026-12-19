@@ -317,8 +317,10 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
         line = open_line(args.side, args.soem, args.igh, args.joints_file, calib)
         line.require_disabled()
         _, errors = line.rated_current_check()
-        if errors:
-            raise SystemExit('rated current (0x6075) does not match the model table:\n  ' + '\n  '.join(errors))
+        _, enc = line.encoder_check()          # a wrong counts_per_rev would scale every angle, and the zeros
+        if errors or enc:
+            raise SystemExit('the drives disagree with the model table (fix actuator_models.yaml first):\n  '
+                             + '\n  '.join(errors + enc))
 
         class _R(Reader):
             def positions(self):

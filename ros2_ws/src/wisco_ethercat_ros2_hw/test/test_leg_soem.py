@@ -21,24 +21,42 @@ RPC = {'x8_150': 2 * math.pi / 131072, 'x6_60': 2 * math.pi / 131072, 'x4_36': 2
 
 
 class FakeSlave:
-    def __init__(self, bus, man=leg_soem.VENDOR_ID, rated_ma=0):
+    """One RMD-X drive's object dictionary, as far as the read-only tools read it."""
+
+    def __init__(self, bus, man=leg_soem.VENDOR_ID, rated_ma=0, pdos=None, increments=None, name='MT_Device',
+                 firmware='2026083101'):
         self.bus, self.man, self.id, self.rated = bus, man, 0, rated_ma
         self.counts, self.status = 0, 0x0250          # switch-on disabled
+        self.pdos, self.increments, self.name, self.firmware = pdos or {}, increments, name, firmware
+        self.gains = True
 
     def sdo_read(self, index, sub=0, *a, **k):
-        if sub != 0:
-            raise AssertionError('unexpected subindex')
-        if index == 0x6064:
-            return struct.pack('<i', int(self.counts))
-        if index == 0x6041:
-            return struct.pack('<H', self.status)
-        if index == 0x6061:
-            return struct.pack('<b', 0)
-        if index == 0x603F:
-            return struct.pack('<H', 0)
-        if index == 0x6075:
-            return struct.pack('<i', self.rated)
-        raise AssertionError('unexpected read 0x%04x' % index)
+        def p(fmt, v):
+            return struct.pack(fmt, v)
+        if index == 0x6064 and sub == 0:
+            return p('<i', int(self.counts))
+        if index == 0x6041 and sub == 0:
+            return p('<H', self.status)
+        if index == 0x6061 and sub == 0:
+            return p('<b', 0)
+        if index == 0x603F and sub == 0:
+            return p('<H', 0)
+        if index == 0x6075 and sub == 0:
+            return p('<i', self.rated)
+        if index == 0x1018 and sub == 1:
+            return p('<I', self.man)
+        if index == 0x1008:
+            return self.name.encode() + b'\0'
+        if index == 0x100A:
+            return self.firmware.encode() + b'\0'
+        if index == 0x608F and sub == 1 and self.increments is not None:
+            return p('<I', self.increments)
+        if index in (0x2000, 0x2001) and self.gains:
+            return p('<i', 0)
+        if index in self.pdos:
+            entries = self.pdos[index]
+            return p('<B', len(entries)) if sub == 0 else p('<I', entries[sub - 1])
+        raise RuntimeError('SDO abort: object 0x%04X:%d does not exist' % (index, sub))
 
     def sdo_write(self, *a, **k):
         raise AssertionError('the SOEM line must never write')
@@ -59,12 +77,28 @@ class FakeMaster:
         raise AssertionError('forbidden master call: %s' % name)
 
 
-def make_line(side='left', n=6, man=leg_soem.VENDOR_ID, calibration=None, rated=True):
-    t = leg_zero.LegTable()
-    rows = [r for r in t.table['joints'] if r['master'] == (0 if side == 'left' else 1)]
-    models = yaml.safe_load(open(os.path.join(ROOT, 'config', 'actuator_models.yaml')))['models']
-    slaves = [FakeSlave(k, man, int(round(models[r['model']]['rated_current_a'] * math.sqrt(2) * 1000))
-                        if rated else 1) for k, r in enumerate(rows[:n])]
+def expected_pdos(side):
+    """{bus position: {pdo index: [mapping entries]}}: what hardware_config.py configures for the leg's drives."""
+    from wisco_ethercat_ros2_hw.hardware_config import HardwareConfig
+    w = leg_zero.wisco_dir()
+    hw = HardwareConfig(os.path.join(ROOT, 'config', 'actuator_models.yaml'), os.path.join(w, 'config', 'legs.yaml'),
+                        open(os.path.join(w, 'urdf', 'legs.urdf')).read(),
+                        template_file=os.path.join(ROOT, 'config', 'drive_pdo_template.yaml'))
+    bits = {'int8': 8, 'uint8': 8, 'int16': 16, 'uint16': 16, 'int32': 32, 'uint32': 32}
+    out = []
+    for j in [j for j in hw.joints if j.master == (0 if side == 'left' else 1)]:
+        cfg = hw.slave_config(j)
+        out.append({p['index']: [(c['index'] << 16) | (c.get('sub_index', 0) << 8) | bits[c['type']]
+                                 for c in p['channels']] for p in cfg['rpdo'] + cfg['tpdo']})
+    return out, hw
+
+
+def make_line(side='left', n=6, man=leg_soem.VENDOR_ID, calibration=None, rated=True, encoder=True):
+    pdos, hw = expected_pdos(side)
+    joints = [j for j in hw.joints if j.master == (0 if side == 'left' else 1)]
+    slaves = [FakeSlave(k, man, int(round(j.model['rated_current_a'] * math.sqrt(2) * 1000)) if rated else 1,
+                        pdos=pdos[k], increments=int(j.model['counts_per_rev']) if encoder else None)
+              for k, j in enumerate(joints[:n])]
     master = FakeMaster(slaves)
     return leg_soem.SoemLine('fake0', side, calibration_file=calibration, master=master), master
 
@@ -75,7 +109,9 @@ def test_line_is_checked_and_read_only():
                            'left_ankle_motor_a', 'left_ankle_motor_b']
     out, errors = line.rated_current_check()
     assert not errors and all('ok' in o for o in out)
-    assert 'bus 3  left_knee' in leg_soem.scan_text(line)
+    text, errors = leg_soem.preflight(line)
+    assert not errors and 'bus 3  left_knee' in text and 'preflight: OK' in text
+    assert 'firmware 2026083101' in text and '0x1601: 8 entries ok' in text and '0x1A02: 10 entries ok' in text
     with pytest.raises(leg_soem.ReadOnlyError):
         line.command({}, {}, {})
     line.close()
@@ -86,7 +122,25 @@ def test_line_is_checked_and_read_only():
         make_line(man=0x1234)
     line, _ = make_line(rated=False)
     _, errors = line.rated_current_check()
-    assert errors and all('x8_150' not in e for e in errors)          # the x8_150 rating is only a warning
+    assert len(errors) == 6                                             # every model, x8_150 included
+
+
+def test_preflight_catches_encoder_pdo_and_gain_problems():
+    line, master = make_line()
+    master.slaves[0].increments = 524288                               # a 19-bit output encoder on the X8
+    master.slaves[4].pdos[0x1601][4] = (0x2002 << 16) | 32             # kp moved to another object
+    del master.slaves[5].pdos[0x1A02]                                  # no telemetry PDO
+    master.slaves[3].gains = False                                     # no 0x2000 / 0x2001
+    text, errors = leg_soem.preflight(line)
+    assert 'preflight: 5 problem(s)' in text
+    joined = '\n'.join(errors)
+    assert 'left_hip_pitch' in joined and '524288' in joined
+    assert 'left_ankle_motor_a     0x1601 MISMATCH at entry [5]' in joined
+    assert 'left_ankle_motor_b     0x1A02: not on the drive' in joined
+    assert joined.count('left_knee') == 2
+    line, master = make_line(encoder=False)
+    out, errors = line.encoder_check()
+    assert not errors and all('not readable' in o for o in out)
 
 
 def test_enabled_drive_stops_everything():
@@ -188,12 +242,12 @@ class FakeIgh:
             return 'Master%s\n  Phase: Idle\n  Active: %s\n  Slaves: %d\n' % (args[2], 'yes' if self.active else 'no',
                                                                              len(self.slaves))
         if args[0] == 'upload':
-            k, index, sub = int(args[4]), int(args[7], 16), int(args[8])
-            if index == 0x1018:
-                v = leg_soem.VENDOR_ID if sub == 1 else 0
-                return '0x%08x %d\n' % (v, v)
-            fmt = leg_soem._SDO_TYPES[index][1]
-            v = struct.unpack(fmt, self.slaves[k].sdo_read(index, 0)[:struct.calcsize(fmt)])[0]
+            k, kind, index, sub = int(args[4]), args[6], int(args[7], 16), int(args[8])
+            raw = self.slaves[k].sdo_read(index, sub)
+            if kind == 'string':
+                return raw.split(b'\0')[0].decode() + '\n'
+            fmt = leg_soem._FMT[kind]
+            v = struct.unpack(fmt, raw[:struct.calcsize(fmt)])[0]
             return '0x%x %d\n' % (v & 0xffffffff, v)
         raise AssertionError('forbidden ethercat command: %s' % args)
 
@@ -206,6 +260,8 @@ def test_igh_line_reads_only_and_refuses_an_active_master():
     assert line.counts()['left_knee'] == -12345
     assert line.positions()['left_knee'] == pytest.approx(-12345 * RPC['x8_150'])
     assert not line.rated_current_check()[1]
+    text, errors = leg_soem.preflight(line)
+    assert not errors, errors
     line.require_disabled()
     assert set(fake.calls) == {'master', 'upload'}
     with pytest.raises(leg_soem.ReadOnlyError, match='active'):
