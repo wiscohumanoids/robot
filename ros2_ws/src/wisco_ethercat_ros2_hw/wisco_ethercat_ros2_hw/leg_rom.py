@@ -369,6 +369,15 @@ class SimLegBackend(Backend):
                 self.q[n] = new
 
 
+def mit_command_data(order, targets, kp, kd):
+    """The mit_controller command payload: per motor in the controller's order [position, velocity, effort ff, kp, kd]
+    (SafeCommandController, 5 values per joint)."""
+    data = []
+    for m in order:
+        data += [float(targets[m]), 0.0, 0.0, float(kp[m]), float(kd[m])]
+    return data
+
+
 class LiveTable:
     """A refreshing block of one line per motor (the terminal is redrawn in place, one row per motor, so it fits)."""
 
@@ -443,8 +452,8 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         if self.order != list(self.spec.motors):
             raise RuntimeError('this backend reads one leg only; powered commands need every motor of the table')
         msg = self._Float64MultiArray()
-        for m in self.order:
-            msg.data += [float(targets[m]), 0.0, 0.0, float(kp[m]), float(kd[m])]
+        # rclpy stores Float64MultiArray.data as array('d'): build a list and assign it once (array += list raises)
+        msg.data = mit_command_data(self.order, targets, kp, kd)
         self.pub.publish(msg)
 
     def release(self):

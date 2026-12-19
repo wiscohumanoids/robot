@@ -187,3 +187,36 @@ def test_outputs_write_data_and_log_entry(spec, tmp_path):
     assert entry.startswith('# ') and 'passive ROM sweep' in entry
     assert 'config hash `' in entry and '| left_knee |' in entry and os.path.basename(paths['data']) in entry
     assert 'Calibration | none' in entry
+
+
+def test_ros_command_message_with_rclpy_array_data():
+    """rclpy's Float64MultiArray.data is array('d'): `data += list` raises there (found on the Pi, 2026-12-18). Run the
+    real RosBackend.command against a message that behaves like rclpy's."""
+    import array
+    from wisco_ethercat_ros2_hw.leg_rom import RosBackend, mit_command_data
+
+    class Msg:
+        def __init__(self):
+            self._data = array.array('d')
+
+        @property
+        def data(self):
+            return self._data
+
+        @data.setter
+        def data(self, value):
+            self._data = array.array('d', value)
+
+    sent = []
+    b = object.__new__(RosBackend)
+    b.order = ['right_hip_pitch', 'right_knee']
+    b.spec = type('S', (), {'motors': ['right_hip_pitch', 'right_knee']})()
+    b._Float64MultiArray = Msg
+    b.pub = type('P', (), {'publish': lambda self, m: sent.append(m)})()
+    b.command({'right_hip_pitch': 0.1, 'right_knee': 0.2}, {'right_hip_pitch': 60, 'right_knee': 30},
+              {'right_hip_pitch': 1, 'right_knee': 1})
+    assert list(sent[0].data) == [0.1, 0.0, 0.0, 60.0, 1.0, 0.2, 0.0, 0.0, 30.0, 1.0]
+    with pytest.raises(TypeError):                         # what the old code did
+        m = Msg()
+        m.data += [1.0]
+    assert mit_command_data(['a'], {'a': 1}, {'a': 2}, {'a': 3}) == [1.0, 0.0, 0.0, 2.0, 3.0]
