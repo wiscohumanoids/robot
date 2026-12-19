@@ -121,22 +121,28 @@ MOTOR (folded into the drives' PDO scaling, `q = direction * raw - zero`), `join
 16 hex) and, after a linkage fit, `ankle_linkage` (fitted rod lengths and the fit residual). `legs.launch.py` loads the
 newest version.
 
-**Running it on the Pi (over SSH), no ROS build needed.** Every step below that reads with the drives disabled runs
-from this checkout through `tools/legs_calib.sh`, read-only (SDO; nothing is ever written to a drive):
+**Running it on the Pi (over SSH).** The leg firmware (2026083101 / 2026090302) reports positions only with process
+data running: by SDO in PRE-OP every position, velocity, torque and temperature reads 0 (right leg, 2026-12-18). So:
+
+- **Preflight, no ROS** (configuration objects read fine by SDO): `tools/legs_calib.sh leg_soem scan --side right
+  --igh 0` lists the drives, firmware, 0x6075, encoder resolution and each drive's PDO mapping against what the launch
+  configures. It must pass before the launch or any enable.
+- **Positions: the feedback-only launch** (drives never switched on, process data at 1 kHz), one leg on the master it
+  is wired to, then the tools read /joint_states:
 
 ```bash
-robots/wisco_v1/tools/legs_calib.sh setup                                 # once: ~/wisco-legs-venv
-robots/wisco_v1/tools/legs_calib.sh leg_soem scan    --side left --igh 0  # drive order, vendor, 0x6075, all disabled?
-robots/wisco_v1/tools/legs_calib.sh leg_soem monitor --side left --igh 0  # move each joint by hand: right row, right sign?
-robots/wisco_v1/tools/legs_calib.sh leg_rom  passive --side left --igh 0 --duration 120
-robots/wisco_v1/tools/legs_calib.sh leg_zero stops   --side left --igh 0  # add --upper left_knee etc. for the other stop
-robots/wisco_v1/tools/legs_calib.sh leg_zero check   --side left --igh 0
+ros2 launch wisco_ethercat_ros2_hw legs.launch.py side:=right master:=0      # enable_motion stays false
+python3 -m wisco_ethercat_ros2_hw.leg_rom monitor --side right                # move each joint: right row, sign?
+python3 -m wisco_ethercat_ros2_hw.leg_zero stops --side right                 # hips + knee (ankles skipped until
+                                                                              # crank_stops_rad is filled in)
+# restart the launch (it loads the new calibration version), then:
+python3 -m wisco_ethercat_ros2_hw.leg_rom passive --side right --duration 120
 ```
 
-`--igh N` reads through the installed IgH master N (0 = left line, 1 = right; stop `legs.launch.py` first: the tool
-refuses an active master). Without IgH on that port, `--soem IFNAME` reads it with SOEM instead (also from a laptop,
-one leg line at a time). `scan` must list the 6 drives in `legs.yaml` order before zeroing; `monitor` is how the
-directions get checked (fix `direction` in `tools/make_leg_table.py`, regenerate, then zero).
+(after `source install/setup.bash`; or `ros2 run wisco_ethercat_ros2_hw leg_zero ...`). The launch records the
+calibration it loaded in `~/.ros/wisco_legs_calibration_in_use`; `leg_zero` starts from those zeros, so restart the
+launch after every new calibration version. `--igh` / `--soem` on the position tools refuse a line whose positions all
+read 0.
 
 **1. Zeroing, `leg_zero`** (drives disabled; from `arm_stack/calib/stop_zero.py`'s hand-seated verify and
 `zero_from_hits`; the arm's powered stop search is not ported: a hanging leg is heavy and nothing here moves a motor).

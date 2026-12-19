@@ -57,3 +57,9 @@ Read-only scan of the RIGHT leg line: `leg_soem scan --side right --igh 0`, run 
 
 - Run the new `scan` (PDO / encoder checks) on both legs before any enable.
 - Left leg line: same scan once the second master is up.
+
+**Update 2026-12-18 (same session, later):** every process value reads 0 by SDO in PRE-OP on these drives: 0x6064
+position, 0x606C velocity, 0x6077 torque, 0x200B first encoder value, 0x200A voltage, 0x2009 motor temperature (knee,
+six reads 1 s apart). Positions need process data (OP, drives disabled): `legs.launch.py side:=right master:=0`
+(feedback only) and the passive tools on /joint_states. `leg_soem monitor` also failed once with "Failed to upload SDO:
+Input/output error", most likely from a concurrent `ethercat upload` on the same drive; uploads now retry.

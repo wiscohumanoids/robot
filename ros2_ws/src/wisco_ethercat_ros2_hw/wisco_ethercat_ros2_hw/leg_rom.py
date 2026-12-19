@@ -351,10 +351,37 @@ class SimLegBackend(Backend):
                 self.q[n] = new
 
 
-class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the legs launch
-    """legs.launch.py: /joint_states (motors), /dynamic_joint_states (status_word), /mit_controller/commands."""
+class LiveTable:
+    """A refreshing block of one line per motor (the terminal is redrawn in place, one row per motor, so it fits)."""
 
-    def __init__(self, spec: LegSpec, rate_hz=50.0):
+    def __init__(self, out=None):
+        self.out = out or sys.stdout
+        self.lines = 0
+
+    @staticmethod
+    def rows_text(rows):
+        """rows: (motor, delta (counts or deg), angle deg, status word or None)."""
+        text = ['%-22s %12s %12s %8s' % ('motor', 'moved', 'angle deg', 'status')]
+        for motor, delta, angle, status in rows:
+            moved = ('%+d cnt' % delta) if isinstance(delta, (int, np.integer)) else ('%+.2f deg' % delta)
+            text.append('%-22s %12s %+12.2f %8s' % (motor, moved, angle,
+                                                     '' if status is None else '0x%04x' % int(status)))
+        return text
+
+    def show(self, rows):
+        text = self.rows_text(rows)
+        if self.lines:
+            self.out.write('\x1b[%dA' % self.lines)          # back to the block's first line
+        self.out.write(''.join('\x1b[2K' + t + '\n' for t in text))
+        self.out.flush()
+        self.lines = len(text)
+
+
+class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the legs launch
+    """legs.launch.py: /joint_states (motors), /dynamic_joint_states (status_word), /mit_controller/commands.
+    motors: read only these (one leg); commands need all of the table's."""
+
+    def __init__(self, spec: LegSpec, rate_hz=50.0, motors=None):
         import rclpy
         from control_msgs.msg import DynamicJointState
         from sensor_msgs.msg import JointState
@@ -363,7 +390,7 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         self._rclpy = rclpy
         self.node = rclpy.create_node('leg_rom')
         self.spec, self.dt = spec, 1.0 / rate_hz
-        self.order = list(spec.motors)          # the controller's joint order = the table's
+        self.order = list(motors or spec.motors)          # the controller's joint order = the table's
         self.state, self.status, self.stamp = {}, {}, 0.0
         self._Float64MultiArray = Float64MultiArray
         self.node.create_subscription(JointState, '/joint_states', self._js, 10)
@@ -394,6 +421,8 @@ class RosBackend(Backend):   # pragma: no cover - needs the ROS graph and the le
         return {m: MotorState(*self.state[m], status_word=self.status.get(m, 0)) for m in self.order}
 
     def command(self, targets, kp, kd):
+        if self.order != list(self.spec.motors):
+            raise RuntimeError('this backend reads one leg only; powered commands need every motor of the table')
         msg = self._Float64MultiArray()
         for m in self.order:
             msg.data += [float(targets[m]), 0.0, 0.0, float(kp[m]), float(kd[m])]
@@ -603,7 +632,8 @@ def _yes(joint, end):   # pragma: no cover - interactive
 
 def main(argv=None):   # pragma: no cover - needs the robot
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('mode', choices=['passive', 'powered'])
+    ap.add_argument('mode', choices=['passive', 'powered', 'monitor'],
+                    help='monitor: live table of one leg (drives disabled): move one joint, see its row change')
     ap.add_argument('--joints-file', default=None, help='leg joint table (default robots/wisco_v1/config/legs.yaml)')
     ap.add_argument('--calibration', default=None, help='calibration file with soft_limits_rad')
     ap.add_argument('--soft-inset-deg', type=float, default=SOFT_INSET / DEG)
@@ -624,19 +654,41 @@ def main(argv=None):   # pragma: no cover - needs the robot
                     help='passive: read one leg line through this idle IgH master (read-only), with --side')
     ap.add_argument('--side', choices=['left', 'right'], default=None)
     args = ap.parse_args(argv)
+    sdo = args.soem or args.igh is not None
     if args.calibration is None:
         from .leg_zero import LegTable, latest_calibration
-        args.calibration = latest_calibration(LegTable(args.joints_file).calib_dir)
+        from .leg_lines import read_in_use
+        found, in_use = read_in_use()
+        # /joint_states carries the zeros the launch loaded: use the same file (soft limits, report)
+        args.calibration = in_use if (found and not sdo) else latest_calibration(LegTable(args.joints_file).calib_dir)
     print('calibration: %s' % (args.calibration or 'none (raw encoder zeros)'))
     spec = LegSpec(args.joints_file, args.calibration, args.soft_inset_deg * DEG)
-    if args.soem or args.igh is not None:
-        if args.mode != 'passive' or not args.side:
-            ap.error('--soem / --igh are read-only: passive mode with --side only')
+    side_motors = [m for m in spec.motors if m.startswith(args.side + '_')] if args.side else None
+    if sdo:
+        if args.mode == 'powered' or not args.side:
+            ap.error('--soem / --igh are read-only: passive or monitor with --side only')
         from .leg_soem import open_line
         backend = open_line(args.side, args.soem, args.igh, args.joints_file, args.calibration)
+        backend.require_live_positions()
     else:
-        backend = RosBackend(spec)
+        if args.mode == 'powered' and args.side:
+            ap.error('powered sweeps command every motor of the table: run them without --side')
+        backend = RosBackend(spec, motors=side_motors)
     thr = args.threshold_deg * DEG
+    if args.mode == 'monitor':
+        table = LiveTable()
+        start = {m: s.q for m, s in backend.read().items()}
+        print('Move one joint by hand: its row changes (drives must stay disabled). Ctrl-C to stop.')
+        try:
+            while True:
+                st = backend.read()
+                if any(s.enabled for s in st.values()):
+                    raise SystemExit('a drive reports operation enabled: monitor is for disabled drives only')
+                table.show([(m, math.degrees(s.q - start[m]), math.degrees(s.q), s.status_word)
+                            for m, s in st.items()])
+                time.sleep(0.1)
+        except KeyboardInterrupt:
+            return 0
     if args.mode == 'passive':
         import select
         print('Recording. Move every joint by hand to both of its stops; press Enter when done.')

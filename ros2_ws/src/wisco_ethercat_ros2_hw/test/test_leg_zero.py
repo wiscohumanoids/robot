@@ -132,3 +132,37 @@ def test_calibration_versions_load_in_hardware_config(table):
                         template_file=os.path.join(ROOT, 'config', 'drive_pdo_template.yaml'))
     knee = next(j for j in hw.joints if j.name == 'left_knee')
     assert knee.zero_offset == 0.12 and knee.position_state()[1] == -0.12
+
+
+def _state(q, enabled=False):
+    from wisco_ethercat_ros2_hw.leg_rom import MotorState
+    return MotorState(q=q, status_word=0x0237 if enabled else 0x0250)
+
+
+def test_capture_states_refusals_and_average():
+    motors = ['right_knee', 'right_hip_pitch']
+    seq = iter([{m: _state(0.5 + 0.0001 * k) for m in motors} for k in range(20)])
+    got = lz.capture_states(lambda: next(seq), motors, sleep=lambda s: None)
+    assert got['right_knee'] == pytest.approx(0.5 + 0.0001 * 9.5)
+    with pytest.raises(RuntimeError, match='enabled'):
+        lz.capture_states(lambda: {m: _state(0.1, enabled=True) for m in motors}, motors, sleep=lambda s: None)
+    with pytest.raises(RuntimeError, match='exactly 0'):
+        lz.capture_states(lambda: {m: _state(0.0) for m in motors}, motors, sleep=lambda s: None)
+    seq = iter([{m: _state(0.01 * k) for m in motors} for k in range(20)])
+    with pytest.raises(RuntimeError, match='moved'):
+        lz.capture_states(lambda: next(seq), motors, sleep=lambda s: None)
+
+
+def test_stops_hips_and_knee_only(table):
+    leg = SimLeg(table, {}, {})
+
+    def operator(prompt):
+        if 'seat it' in prompt:
+            j = prompt.split(' at its ')[0]
+            leg.q[j] = table.stop_reference(j, 'lower')
+        return ''
+    zeros = lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False)
+    assert sorted(zeros) == ['right_hip_pitch', 'right_hip_roll', 'right_hip_yaw', 'right_knee']
+    zeros = lz.run_stops(table, leg, 'right', {}, ask=operator, log=lambda *_: None, ankles=False,
+                         joints=['right_knee'])
+    assert list(zeros) == ['right_knee']

@@ -19,6 +19,13 @@ legs.yaml, 1 = right). The drives must answer in legs.yaml's bus order: `scan` l
 moves. Angles use the same scaling as the hardware interface (hardware_config.py: direction and the calibration's zero
 folded in), so the zeros leg_zero writes are the ones legs.launch.py will use.
 
+POSITIONS NEED PROCESS DATA ON THE LEG FIRMWARE (2026083101 / 2026090302, right leg, 2026-12-18): in PRE-OP every
+process value read by SDO is 0 (0x6064, 0x606C, 0x6077, 0x200B, 0x200A, 0x2009); the drives refresh them only with
+process data running. So `monitor`, `leg_zero --igh/--soem` and `leg_rom passive --igh/--soem` refuse a line whose
+positions all read exactly 0, and the passive tools read `legs.launch.py side:=right master:=0` (feedback only,
+drives disabled, process data at 1 kHz) through /joint_states instead (their default, without --igh / --soem).
+Configuration objects (0x6075, identity, PDO maps) still read normally, so `scan` stays the preflight.
+
 `scan` also checks, before anything may be enabled: firmware (0x100A) and name (0x1008), the encoder resolution the
 drive reports (0x608F, when it has it) against counts_per_rev, and the drive's own RxPDO 0x1601 / TxPDO 0x1A02 entries
 against what hardware_config.py will configure (entries index / subindex / bit length, and that the kp/kd objects
@@ -128,6 +135,19 @@ class SoemLine:
 
     def counts(self):
         return {m: self.read_obj(k, 0x6064, 0, 'int32') for k, m in enumerate(self.motors)}
+
+    def require_live_positions(self, samples=5, spacing=0.05):
+        """Refuse a line whose every 0x6064 reads exactly 0 in every sample (as arm_stack/calib/commission.
+        require_live_counts): a real absolute encoder essentially never does; the leg firmware does it outside OP."""
+        rows = []
+        for _ in range(samples):
+            rows.append(list(self.counts().values()))
+            time.sleep(spacing)
+        if np.all(np.asarray(rows) == 0):
+            raise ReadOnlyError('every 0x6064 reads exactly 0 by SDO: these drives refresh positions only with '
+                                'process data running. Start `ros2 launch wisco_ethercat_ros2_hw legs.launch.py '
+                                'side:=%s master:=N` (feedback only, drives disabled) and run the tool without '
+                                '--igh / --soem.' % self.side)
 
     def angle(self, motor, counts):
         j = self.joints[self.motors.index(motor)]
@@ -275,8 +295,18 @@ class IghLine(SoemLine):
             raise RuntimeError(res.stderr.strip() or 'ethercat %s failed' % ' '.join(args))
         return res.stdout
 
-    def read_obj(self, k, index, sub, kind):
-        out = self.run(['upload', '-m', str(self.master_id), '-p', str(k), '-t', kind, '0x%04x' % index, str(sub)])
+    def read_obj(self, k, index, sub, kind, tries=3):
+        args = ['upload', '-m', str(self.master_id), '-p', str(k), '-t', kind, '0x%04x' % index, str(sub)]
+        for attempt in range(tries):
+            try:
+                out = self.run(args)
+                break
+            except RuntimeError as e:
+                # another `ethercat upload` on the same drive mailbox at the same moment fails with an I/O error:
+                # retry; an object the drive does not have fails every time (and the caller says so)
+                if attempt == tries - 1 or 'Input/output error' not in str(e):
+                    raise
+                time.sleep(0.05 * (attempt + 1))
         if kind == 'string':
             return out.strip()
         return int(out.split()[-1], 0)
@@ -331,14 +361,15 @@ def main(argv=None):   # pragma: no cover - needs a drive line
         status = 1 if errors else 0
         line.require_disabled()
         if args.step == 'monitor':
+            line.require_live_positions()
+            from .leg_rom import LiveTable
             print('\ncalibration: %s. Move one joint by hand: its row changes. Ctrl-C to stop.' % (calib or 'none'))
             base = line.counts()
+            table = LiveTable()
             while True:
                 c = line.counts()
-                print('  '.join('%s %+8d %+7.2f\u00b0' % (m.split('_', 1)[1][:13], c[m] - base[m],
-                                                          math.degrees(line.angle(m, c[m]))) for m in line.motors),
-                      end='\r', flush=True)
-                time.sleep(0.05)
+                table.show([(m, c[m] - base[m], math.degrees(line.angle(m, c[m])), None) for m in line.motors])
+                time.sleep(0.1)
     except KeyboardInterrupt:
         print()
     finally:

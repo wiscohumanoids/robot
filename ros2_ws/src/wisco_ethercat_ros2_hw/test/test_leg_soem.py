@@ -268,3 +268,45 @@ def test_igh_line_reads_only_and_refuses_an_active_master():
         leg_soem.IghLine(0, 'left', run=FakeIgh(master.slaves, active=True))
     with pytest.raises(ValueError, match='exactly one'):
         leg_soem.open_line('left')
+
+
+def test_all_zero_positions_are_refused():
+    """The leg firmware reads 0 for every process value by SDO outside OP: the tools must not zero against that."""
+    line, master = make_line()
+    with pytest.raises(leg_soem.ReadOnlyError, match='legs.launch.py'):
+        line.require_live_positions(samples=2, spacing=0)
+    master.slaves[2].counts = 1234
+    line.require_live_positions(samples=2, spacing=0)
+
+
+def test_igh_upload_retries_a_mailbox_collision():
+    _, master = make_line()
+    fake = FakeIgh(master.slaves)
+    line = leg_soem.IghLine(0, 'left', run=fake)
+    fails = {'n': 1}
+
+    def flaky(args):
+        if args[0] == 'upload' and fails['n']:
+            fails['n'] -= 1
+            raise RuntimeError('Failed to upload SDO: Input/output error')
+        return fake(args)
+    line.run = flaky
+    master.slaves[3].counts = 77
+    assert line.counts()['left_knee'] == 77
+    line.run = lambda args: (_ for _ in ()).throw(RuntimeError('SDO abort: object does not exist'))
+    with pytest.raises(RuntimeError, match='does not exist'):
+        line.read_obj(0, 0x6064, 0, 'int32')
+
+
+def test_live_table_redraws_in_place():
+    import io
+    from wisco_ethercat_ros2_hw.leg_rom import LiveTable
+    out = io.StringIO()
+    t = LiveTable(out)
+    rows = [('right_knee', 12, 3.5, 0x0250), ('right_hip_yaw', -0.25, -1.0, None)]
+    t.show(rows)
+    t.show(rows)
+    text = out.getvalue()
+    assert text.count('\x1b[3A') == 1                    # second draw moves back up over the 3 lines
+    assert all(len(line) <= 80 for line in LiveTable.rows_text(rows))
+    assert '+12 cnt' in text and '-0.25 deg' in text and '0x0250' in text

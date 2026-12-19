@@ -35,6 +35,7 @@ import math
 import os
 import re
 import sys
+import time
 
 import numpy as np
 import yaml
@@ -250,17 +251,20 @@ def seat_twice(reader, motor, prompt, ask=input):
     return hits
 
 
-def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print):
-    """Zero every motor on one leg from hand-seated stops. seeds: the zeros the readings were taken with.
-    ends: {joint: 'lower'|'upper'} for the single joints (default lower). Returns {motor: zero}."""
+def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print, joints=None, ankles=True):
+    """Zero the motors of one leg from hand-seated stops. seeds: the zeros the readings were taken with.
+    ends: {joint: 'lower'|'upper'} for the single joints (default lower). joints: only these single joints (default
+    all); ankles: also the ankle motors (needs crank_stops_rad). Returns {motor: zero}."""
     zeros = {}
     for j in table.single_joints(side):
+        if joints and j not in joints:
+            continue
         end = (ends or {}).get(j, 'lower')
         ref = table.stop_reference(j, end)
         hits = seat_twice(reader, j, '%s at its %s stop (%.1f deg)' % (j, end, ref / DEG), ask)
         zeros[j] = zero_from_hits(seeds.get(j, 0.0), hits, ref, j, log)
     for mech_name, mech in table.mechs.items():
-        if not mech_name.startswith(side + '_'):
+        if not ankles or not mech_name.startswith(side + '_'):
             continue
         stops = table.crank_stops(mech_name)
         for motor, stop, d in zip(mech['motors'], stops, mech.get('motor_directions', [1, 1])):
@@ -270,6 +274,30 @@ def run_stops(table, reader, side, seeds, ends=None, ask=input, log=print):
 
 
 ANKLE_CHECK_POSES = ('flat', 'pitch_up', 'pitch_down', 'roll_in', 'roll_out')
+
+
+def capture_states(read, motors, samples=20, spacing=0.02, still_deg=0.2, sleep=time.sleep):
+    """Averaged positions {motor: rad} of `motors` from read() -> {motor: MotorState} (the /joint_states path),
+    refused when a drive is enabled, the leg moved during the capture, or every position reads exactly 0 (no
+    process data: the drives are not reporting)."""
+    rows = []
+    for k in range(samples):
+        st = read()
+        on = [m for m in motors if st[m].enabled]
+        if on:
+            raise RuntimeError('%s report operation enabled: zeroing reads with the drives DISABLED '
+                               '(legs.launch.py without enable_motion)' % ', '.join(on))
+        rows.append([st[m].q for m in motors])
+        if k + 1 < samples:
+            sleep(spacing)
+    rows = np.asarray(rows, float)
+    if np.all(rows == 0.0):
+        raise RuntimeError('every position reads exactly 0: the drives are not reporting (is the feedback launch '
+                           'running on this leg\'s master?)')
+    moved = [m for i, m in enumerate(motors) if np.ptp(rows[:, i]) > still_deg * DEG]
+    if moved:
+        raise RuntimeError('%s moved during the capture: hold the leg still and retry' % ', '.join(moved))
+    return dict(zip(motors, rows.mean(axis=0).tolist()))
 
 
 def check_poses(table, mech_name):
@@ -289,13 +317,27 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
     ap.add_argument('--calibration', default=None, help='calibration the readings use (default: newest)')
     ap.add_argument('--data', default=None, help='fit: check data YAML written by `check`')
     ap.add_argument('--upper', action='append', default=[], help='stops: seat this joint at its upper stop')
+    ap.add_argument('--joint', action='append', default=[],
+                    help='stops: zero only these single joints (repeatable; default all of the leg\'s)')
+    ap.add_argument('--no-ankles', action='store_true',
+                    help='stops: leave the ankle motors (automatic while crank_stops_rad is not filled in)')
     ap.add_argument('--soem', metavar='IFNAME', default=None,
                     help='read the leg line directly on this PC port (read-only SOEM, no ROS): e.g. enp6s0')
     ap.add_argument('--igh', metavar='MASTER', default=None,
                     help='read the leg line through this idle IgH master (read-only `ethercat upload`; 0 = left)')
     args = ap.parse_args(argv)
     table = LegTable(args.joints_file)
-    calib = args.calibration or latest_calibration(table.calib_dir)
+    sdo = args.soem or args.igh is not None
+    calib = args.calibration
+    if calib is None and not sdo:
+        from .leg_lines import IN_USE_FILE, read_in_use
+        found, calib = read_in_use()
+        if not found:
+            raise SystemExit('cannot tell which calibration the running legs.launch.py loaded (%s is missing): '
+                             'restart it from this checkout, or pass --calibration' % IN_USE_FILE)
+        print('the running launch loaded: %s' % (calib or 'no calibration'))
+    elif calib is None:
+        calib = latest_calibration(table.calib_dir)
     seeds = {}
     if calib:
         with open(calib) as f:
@@ -328,18 +370,31 @@ def main(argv=None):   # pragma: no cover - interactive, needs the robot
         reader = _R()
     else:
         from .leg_rom import LegSpec, RosBackend
-        backend = RosBackend(LegSpec(args.joints_file, calib))
+        motors = table.side_motors(args.side)
+        backend = RosBackend(LegSpec(args.joints_file, calib), motors=motors)
 
         class _R(Reader):
             def positions(self):
-                return {m: s.q for m, s in backend.read().items()}
+                return capture_states(lambda: (backend.wait(), backend.read())[1], motors)
         reader = _R()
-        if any(s.enabled for s in backend.read().values()):
-            raise SystemExit('Zeroing reads with the drives DISABLED: restart legs.launch.py without enable_motion.')
+        capture_states(backend.read, motors, samples=2, spacing=0.0)       # fails fast: enabled / no data
     print('reading with calibration: %s' % (calib or 'none (raw encoder zeros)'))
     if args.step == 'stops':
-        zeros = run_stops(table, reader, args.side, seeds, {j: 'upper' for j in args.upper})
-        print(write_calibration(table, zeros, previous=calib))
+        ankles = not args.no_ankles
+        if ankles:
+            try:
+                for mech_name in table.mechs:
+                    if mech_name.startswith(args.side + '_'):
+                        table.crank_stops(mech_name)
+            except ValueError as e:
+                print('ankles skipped: %s' % e)
+                ankles = False
+        zeros = run_stops(table, reader, args.side, seeds, {j: 'upper' for j in args.upper},
+                          joints=args.joint or None, ankles=ankles)
+        path = write_calibration(table, zeros, previous=calib)
+        print(path)
+        if not sdo:
+            print('Restart legs.launch.py so it loads %s before the next step.' % os.path.basename(path))
         return 0
     out = {'calibration': calib, 'mechanisms': {}}
     for mech_name in table.mechs:

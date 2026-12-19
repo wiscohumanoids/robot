@@ -12,16 +12,23 @@ only feedback (/joint_states, per motor) comes up. Passive ROM sweeps and sign c
   ros2 launch wisco_ethercat_ros2_hw legs.launch.py use_mock_hardware:=true  # no drives at all
   ros2 launch wisco_ethercat_ros2_hw legs.launch.py enable_motion:=true      # drives on, mit_controller
   ros2 launch wisco_ethercat_ros2_hw legs.launch.py calibration_file:=/path/to/legs_v1.yaml
+  ros2 launch wisco_ethercat_ros2_hw legs.launch.py side:=right master:=0   # one leg, on IgH master 0
+
+side:=left|right runs one leg's line only (the other leg's motors are state-only mock joints at 0), on the IgH
+master given by master:= (default: the table's, left 0 / right 1). The calibration file it loads is recorded in
+~/.ros/wisco_legs_calibration_in_use for leg_zero (wisco_ethercat_ros2_hw/leg_lines.py).
 
 If either line loses its bus, both hardware blocks stop (ethercat_driver's shared bus-loss latch):
 every drive on both legs drops torque. See robots/wisco_v1/BRINGUP.md.
 """
 
 import os
+import tempfile
 
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
@@ -55,11 +62,39 @@ def leg_defaults(description_share):
     }
 
 
+def side_table(joints_file, side, master, out_dir=None):
+    """The joint table to launch with: legs.yaml as is (side both), or a temp copy with one leg on `master`."""
+    from wisco_ethercat_ros2_hw.leg_lines import select_side
+    if side == 'both' and master in (None, ''):
+        return joints_file
+    with open(joints_file) as f:
+        table = select_side(yaml.safe_load(f), side, master)
+    fd, path = tempfile.mkstemp(prefix='legs_%s_' % side, suffix='.yaml', dir=out_dir)
+    with os.fdopen(fd, 'w') as f:
+        yaml.safe_dump(table, f, sort_keys=False)
+    return path
+
+
 def generate_launch_description():
     share = get_package_share_directory(PACKAGE)
     passthrough = leg_defaults(get_package_share_directory(DESCRIPTION))
     args = [DeclareLaunchArgument(k, default_value=v) for k, v in passthrough.items()]
-    include = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'test_bench.launch.py')),
-        launch_arguments={k: LaunchConfiguration(k) for k in passthrough}.items())
-    return LaunchDescription(args + [include])
+    args.append(DeclareLaunchArgument('side', default_value='both', description='both, left or right leg line'))
+    args.append(DeclareLaunchArgument('master', default_value='',
+                                      description='with side:=left|right: the IgH master that leg is on'))
+
+    def setup(context):
+        from wisco_ethercat_ros2_hw.leg_lines import write_in_use
+        arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
+        launch_args = {k: LaunchConfiguration(k) for k in passthrough}
+        side, master = arg('side') or 'both', arg('master')
+        launch_args['joints_file'] = side_table(arg('joints_file'), side, master or None)
+        calib = arg('calibration_file')
+        write_in_use(calib)
+        include = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'test_bench.launch.py')),
+            launch_arguments=launch_args.items())
+        return [LogInfo(msg='[%s] legs: side %s%s, calibration %s' % (
+            PACKAGE, side, ' on master %s' % master if master else '', calib or 'none (raw encoder zeros)')), include]
+
+    return LaunchDescription(args + [OpaqueFunction(function=setup)])

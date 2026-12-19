@@ -133,3 +133,49 @@ def test_legs_launch_defaults_disable_motion():
     d = mod.leg_defaults(WISCO)
     assert d['enable_motion'] == 'false' and d['gate_motion'] == 'true'
     assert d['joints_file'] == LEGS and d['description'] == LEGS_XACRO
+
+
+def test_select_side_one_leg_on_a_chosen_master(tmp_path):
+    from wisco_ethercat_ros2_hw.leg_lines import select_side
+    table = yaml.safe_load(open(LEGS))
+    right = select_side(table, 'right', 0)
+    assert [r['name'] for r in right['joints']] == ['right_hip_pitch', 'right_hip_roll', 'right_hip_yaw',
+                                                    'right_knee', 'right_ankle_motor_a', 'right_ankle_motor_b']
+    assert {r['master'] for r in right['joints']} == {0} and list(right['mechanisms']) == ['right_ankle']
+    assert select_side(table, 'left')['joints'][0]['master'] == 0
+    assert select_side(table, 'both') == table
+    with pytest.raises(ValueError, match='needs side'):
+        select_side(table, 'both', 0)
+    path = tmp_path / 'right.yaml'
+    path.write_text(yaml.safe_dump(right))
+    hw = HardwareConfig(MODELS, str(path), open(LEGS_URDF).read(), template_file=TEMPLATE)
+    assert hw.masters == [0] and len(hw.joints) == 6
+    assert sorted(hw.mock_joints) == sorted(r['name'] for r in table['joints'] if r['name'].startswith('left_'))
+
+
+def test_one_leg_xacro_block(tmp_path):
+    xacro = pytest.importorskip('xacro')
+    from wisco_ethercat_ros2_hw.leg_lines import select_side
+    path = tmp_path / 'right.yaml'
+    path.write_text(yaml.safe_dump(select_side(yaml.safe_load(open(LEGS)), 'right', 0)))
+    plain = xacro.process_file(LEGS_XACRO, mappings={'hardware_manifest': ''}).toxml()
+    hw = HardwareConfig(MODELS, str(path), plain, template_file=TEMPLATE)
+    hw.auto_state_transitions = False                         # what gate_motion + enable_motion:=false sets
+    systems = _systems(xacro, LEGS_XACRO, hw.write(str(tmp_path / 'out'), control_frequency=1000))
+    assert sorted(systems) == ['EtherCATSystem', 'MockSystem']
+    ec = systems['EtherCATSystem']
+    assert {p.get('name'): p.text for p in ec.findall('hardware/param')}['master_id'] == '0'
+    assert [j.get('name') for j in ec.findall('joint')][0] == 'right_hip_pitch'
+    assert len(systems['MockSystem'].findall('joint')) == 6
+    cfg = yaml.safe_load(open(next(iter(sorted((tmp_path / 'out').glob('drive_*right_knee.yaml'))))))
+    assert cfg['auto_state_transitions'] is False                 # the drives are never switched on
+
+
+def test_in_use_record(tmp_path):
+    from wisco_ethercat_ros2_hw import leg_lines
+    f = tmp_path / 'in_use'
+    assert leg_lines.read_in_use(str(f)) == (False, None)
+    leg_lines.write_in_use('', str(f))
+    assert leg_lines.read_in_use(str(f)) == (True, None)
+    leg_lines.write_in_use('/x/2026-12-18_v1.yaml', str(f))
+    assert leg_lines.read_in_use(str(f)) == (True, '/x/2026-12-18_v1.yaml')
